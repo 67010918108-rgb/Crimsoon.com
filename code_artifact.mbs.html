@@ -1,0 +1,2564 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ระบบตรวจสอบและยืนยันการแต่งกายนิสิต</title>
+
+  <!-- Google Fonts: Prompt & Sarabun -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            navy: {
+              50: '#f0f4f8',
+              100: '#d9e2ec',
+              200: '#bcccdc',
+              300: '#9fb3c8',
+              400: '#829ab1',
+              500: '#627d98',
+              600: '#486581',
+              700: '#334e68',
+              800: '#1b365d',
+              900: '#0f2342',
+              950: '#081427',
+            },
+            gold: {
+              50: '#fffbeb',
+              100: '#fef3c7',
+              200: '#fde68a',
+              300: '#fcd34d',
+              400: '#fbbf24',
+              500: '#d99b0e',
+              600: '#b7791f',
+              700: '#975a16',
+            }
+          },
+          fontFamily: {
+            sans: ['Prompt', 'Sarabun', 'sans-serif'],
+            sarabun: ['Sarabun', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Font Awesome Icons (Formal UI icons only) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- QRCode.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Prompt', 'Sarabun', sans-serif;
+      background-color: #f4f6f9;
+      color: #1e293b;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+    /* Guide Overlay for Camera */
+    .camera-guide-frame {
+      position: absolute;
+      inset: 8% 18%;
+      border: 2px dashed rgba(251, 191, 36, 0.85);
+      border-radius: 16px;
+      pointer-events: none;
+      box-shadow: 0 0 0 9999px rgba(8, 20, 39, 0.35);
+    }
+
+    /* Formal Photo Frame */
+    .formal-frame {
+      background: linear-gradient(145deg, #ffffff, #f8fafc);
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 4px 12px rgba(15, 35, 66, 0.06);
+    }
+
+    /* Smooth Fade */
+    .fade-in { animation: fadeIn 0.25s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Print Styling for Poster A4 & Reports */
+    @media print {
+      body { background: #ffffff !important; margin: 0; padding: 0; }
+      .no-print { display: none !important; }
+      .print-only { display: block !important; }
+
+      /* Print Mode: QR Poster */
+      body.print-poster * { visibility: hidden; }
+      body.print-poster #qrPosterPrintable,
+      body.print-poster #qrPosterPrintable * { visibility: visible; }
+      body.print-poster #qrPosterPrintable {
+        position: fixed !important;
+        left: 0; top: 0;
+        width: 100% !important;
+        min-height: 100vh !important;
+        margin: 0 !important;
+        padding: 36px !important;
+        border: 4px solid #0f2342 !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        background: #fff !important;
+      }
+
+      /* Print Mode: Report */
+      body.print-report * { visibility: hidden; }
+      body.print-report #reportPrintableArea,
+      body.print-report #reportPrintableArea * { visibility: visible; }
+      body.print-report #reportPrintableArea {
+        position: fixed !important;
+        left: 0; top: 0;
+        width: 100% !important;
+        padding: 20px !important;
+        background: #fff !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ==================== GLOBAL TOAST CONTAINER ==================== -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 max-w-xs w-full pointer-events-none px-2"></div>
+
+  <!-- ==================== GLOBAL CONFIRM MODAL ==================== -->
+  <div id="confirmModal" class="fixed inset-0 z-[9990] hidden items-center justify-center bg-navy-950/60 backdrop-blur-xs p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200 fade-in">
+      <div class="px-6 py-4 bg-navy-900 text-white flex items-center gap-3">
+        <i class="fa-solid fa-circle-question text-gold-400 text-xl"></i>
+        <h3 id="confirmModalTitle" class="font-semibold text-base">ยืนยันการดำเนินการ</h3>
+      </div>
+      <div class="p-6">
+        <p id="confirmModalMessage" class="text-slate-600 text-sm leading-relaxed"></p>
+      </div>
+      <div class="px-6 py-3 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+        <button id="confirmCancelBtn" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 transition">ยกเลิก</button>
+        <button id="confirmOkBtn" class="px-4 py-2 rounded-xl text-sm font-medium text-white bg-navy-800 hover:bg-navy-900 transition">ยืนยัน</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== LIGHTBOX MODAL (Inspect Student Photo) ==================== -->
+  <div id="lightboxModal" class="fixed inset-0 z-[9980] hidden items-center justify-center bg-navy-950/80 backdrop-blur-sm p-3 sm:p-6 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden fade-in">
+      <div class="px-5 py-3.5 bg-navy-900 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <i class="fa-solid fa-id-card text-gold-400"></i>
+          <h3 id="lightboxTitle" class="font-semibold text-sm sm:text-base">ตรวจสอบภาพถ่ายการแต่งกาย</h3>
+        </div>
+        <button onclick="closeLightbox()" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center transition">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div id="lightboxBody" class="p-4 sm:p-6 overflow-y-auto flex-1 grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOP NAVIGATION BAR ==================== -->
+  <header class="sticky top-0 z-50 bg-navy-900 text-white shadow-md border-b-2 border-gold-500 no-print">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3 cursor-pointer" onclick="switchAppMode('student')">
+        <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 text-navy-950 flex items-center justify-center shadow-inner shrink-0">
+          <i class="fa-solid fa-graduation-cap text-lg sm:text-xl"></i>
+        </div>
+        <div class="leading-tight">
+          <div id="navSystemTitle" class="font-bold text-sm sm:text-base tracking-tight">ระบบตรวจสอบและยืนยันการแต่งกายนิสิต</div>
+          <div class="flex items-center gap-2 text-[11px] sm:text-xs text-slate-300">
+            <span id="navInstitution">กองกิจการนิสิต</span>
+            <span>•</span>
+            <span id="dbStatusBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-700/80 text-slate-200 font-medium">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span> กำลังเชื่อมต่อ...
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode Switcher & QR Shortcut -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex bg-navy-950/60 p-1 rounded-xl border border-white/10">
+          <button type="button" id="btnModeStudent" onclick="switchAppMode('student')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-gold-500 text-navy-950 shadow-sm transition flex items-center gap-1.5">
+            <i class="fa-solid fa-user-graduate"></i>
+            <span>หน้าบ้าน (นิสิต)</span>
+          </button>
+          <button type="button" id="btnModeAdmin" onclick="switchAppMode('admin')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-200 hover:text-white hover:bg-white/10 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-user-shield"></i>
+            <span>หลังบ้าน (เจ้าหน้าที่)</span>
+          </button>
+        </div>
+        <button type="button" onclick="openUnifiedQRShortcut()" title="เปิด QR Code รวมทุกคณะ" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white/10 hover:bg-white/20 text-gold-300 border border-gold-400/30 transition flex items-center gap-1.5">
+          <i class="fa-solid fa-qrcode"></i>
+          <span class="hidden sm:inline">QR รวมทุกคณะ</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-6">
+
+    <!-- ################################################################## -->
+    <!-- #################### STUDENT PORTAL (หน้าบ้าน) #################### -->
+    <!-- ################################################################## -->
+    <section id="studentPortal" class="fade-in">
+      <!-- Student Portal Hero Banner -->
+      <div class="bg-gradient-to-r from-navy-900 via-navy-800 to-navy-900 text-white rounded-2xl p-5 sm:p-6 shadow-md border-b-4 border-gold-500 mb-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <span id="studentTermBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold-500/20 text-gold-300 border border-gold-400/30 text-xs font-semibold mb-2">
+              ภาคเรียนที่ 2 ปีการศึกษา 2569
+            </span>
+            <h1 class="text-lg sm:text-2xl font-bold tracking-tight">ส่งภาพถ่ายยืนยันการแต่งกายนิสิต (รวมทุกคณะ)</h1>
+            <p class="text-xs sm:text-sm text-slate-300 mt-1">ลงทะเบียนครั้งแรกเพื่อจำข้อมูลส่วนตัวในเครื่อง ครั้งถัดไปสแกน QR Code แล้วถ่ายรูปส่งตรวจได้ทันที</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs text-gold-200 bg-white/10 rounded-xl px-3.5 py-2.5 border border-white/10 shrink-0">
+            <i class="fa-solid fa-camera text-gold-400 text-base"></i>
+            <span>ถ่ายรูปสดหรืออัปโหลดภาพ<br class="hidden sm:inline" /> ระบบย่อขนาดให้อัตโนมัติ</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Student Tab Bar -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-1.5 mb-5 grid grid-cols-3 gap-1.5">
+        <button type="button" onclick="switchStudentTab('submit')" id="stTab-submit" class="student-tab-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition bg-navy-800 text-white shadow-sm">
+          <i class="fa-solid fa-camera"></i>
+          <span>ส่งตรวจการแต่งกาย</span>
+        </button>
+        <button type="button" onclick="switchStudentTab('guide')" id="stTab-guide" class="student-tab-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-center gap-2 transition text-slate-600 hover:bg-slate-100">
+          <i class="fa-solid fa-book-open"></i>
+          <span>คู่มือการแต่งกาย</span>
+        </button>
+        <button type="button" onclick="switchStudentTab('status')" id="stTab-status" class="student-tab-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-center gap-2 transition text-slate-600 hover:bg-slate-100">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <span>ตรวจสอบสถานะ</span>
+        </button>
+      </div>
+
+      <!-- ===== STUDENT TAB 1: SUBMIT FORM & CAMERA ===== -->
+      <div id="studentPanel-submit" class="student-panel fade-in">
+        <!-- Submission Receipt (Shown after submit) -->
+        <div id="submissionReceipt" class="hidden mb-5 bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-5 sm:p-6 shadow-sm fade-in">
+          <div class="flex flex-col md:flex-row gap-5 items-start">
+            <div class="flex-1 w-full">
+              <div class="flex items-center gap-3 mb-3">
+                <div class="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow shrink-0">
+                  <i class="fa-solid fa-circle-check text-xl"></i>
+                </div>
+                <div>
+                  <h2 class="text-base sm:text-lg font-bold text-emerald-900">บันทึกข้อมูลและรูปยืนยันเรียบร้อยแล้ว</h2>
+                  <p class="text-xs text-emerald-700">กรุณาเก็บหมายเลขอ้างอิงไว้เพื่อติดตามผลการตรวจสอบ</p>
+                </div>
+              </div>
+              <div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs sm:text-sm bg-white/80 rounded-xl p-3.5 border border-emerald-200">
+              <span class="text-slate-500">หมายเลขอ้างอิง:</span> <strong id="receiptRefId" class="font-mono text-navy-900"></strong>
+              <span class="text-slate-500">วันที่-เวลาส่ง:</span> <strong id="receiptTime" class="text-navy-900"></strong>
+              <span class="text-slate-500">รหัสนิสิต:</span> <strong id="receiptStudentId" class="text-navy-900"></strong>
+              <span class="text-slate-500">คณะ:</span> <strong id="receiptFaculty" class="text-navy-900"></strong>
+              </div>
+              <div class="mt-4 flex flex-wrap gap-2">
+                <button onclick="resetSubmissionForm()" class="px-4 py-2 rounded-xl text-sm font-semibold bg-emerald-700 text-white hover:bg-emerald-800 transition">
+                  <i class="fa-solid fa-plus mr-1"></i> ส่งตรวจเพิ่มเติม
+                </button>
+                <button onclick="goToMyStatusFromReceipt()" class="px-4 py-2 rounded-xl text-sm font-semibold bg-white text-emerald-800 border border-emerald-300 hover:bg-emerald-100 transition">
+                  <i class="fa-solid fa-magnifying-glass mr-1"></i> ตรวจสอบสถานะของฉัน
+                </button>
+                <button onclick="confirmSwitchStudentProfile()" class="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition">
+                  <i class="fa-solid fa-user-pen mr-1"></i> ส่งตรวจให้ผู้อื่น / เปลี่ยนผู้ใช้
+                </button>
+              </div>
+            </div>
+            <div class="w-full md:w-36 shrink-0">
+              <img id="receiptPhoto" src="" alt="รูปที่ส่ง" class="w-full h-40 object-cover rounded-xl border border-emerald-200 bg-white" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Form Grid -->
+        <form id="dressSubmitForm" class="grid grid-cols-1 lg:grid-cols-12 gap-5" onsubmit="handleStudentSubmit(event)">
+          <!-- Left: Student Details -->
+          <div class="lg:col-span-6 space-y-5">
+
+            <!-- SAVED PROFILE CARD (Shown when profile exists in localStorage) -->
+            <div id="savedProfileCard" class="hidden bg-white rounded-2xl p-5 sm:p-6 shadow-sm border-2 border-navy-200 fade-in">
+              <div class="flex items-start justify-between gap-3 mb-3">
+                <div class="flex items-center gap-3">
+                  <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-navy-800 to-navy-900 text-gold-400 flex items-center justify-center shadow shrink-0">
+                    <i class="fa-solid fa-user-check text-xl"></i>
+                  </div>
+                  <div>
+                    <span class="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold mb-1">
+                      <i class="fa-solid fa-bolt mr-1"></i>จำข้อมูลส่วนตัวไว้แล้ว
+                    </span>
+                    <h2 id="spGreeting" class="text-base sm:text-lg font-bold text-navy-900">สวัสดีคุณ ...</h2>
+                  </div>
+                </div>
+              </div>
+              <p class="text-xs text-slate-600 mb-3 bg-emerald-50 border border-emerald-200 rounded-xl p-2.5">
+                <i class="fa-solid fa-circle-info text-emerald-600 mr-1"></i>
+                ไม่ต้องกรอกข้อมูลใหม่ ถ่ายรูปการแต่งกายทางด้านขวาแล้วกดส่งได้เลย
+              </p>
+
+              <!-- Warning if saved faculty was deleted/renamed -->
+              <div id="spFacultyWarning" class="hidden mb-3 p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 flex items-start gap-2">
+                <i class="fa-solid fa-triangle-exclamation text-amber-600 mt-0.5"></i>
+                <div>คณะที่คุณเคยเลือกไว้มีการเปลี่ยนแปลงหรือถูกลบจากระบบ กรุณากด <strong>"แก้ไขข้อมูล"</strong> เพื่อเลือกคณะใหม่อีกครั้ง</div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm bg-slate-50 rounded-xl p-3.5 border border-slate-200 mb-4">
+                <div><span class="text-slate-500 text-xs block">รหัสนิสิต</span><strong id="spStudentId" class="font-mono text-navy-900"></strong></div>
+                <div><span class="text-slate-500 text-xs block">รูปแบบการแต่งกาย</span><strong id="spUniformType" class="text-navy-900"></strong></div>
+                <div class="sm:col-span-2"><span class="text-slate-500 text-xs block">คณะ</span><strong id="spFaculty" class="text-navy-900"></strong></div>
+                <div class="sm:col-span-2"><span class="text-slate-500 text-xs block">สาขาวิชา / ชั้นปี</span><strong id="spMajor" class="text-navy-900"></strong></div>
+              </div>
+
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="openEditSavedProfile()" class="flex-1 min-w-[120px] py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-navy-50 text-navy-800 border border-navy-200 hover:bg-navy-100 transition flex items-center justify-center gap-1.5">
+                  <i class="fa-solid fa-pen-to-square"></i> แก้ไขข้อมูล
+                </button>
+                <button type="button" onclick="confirmSwitchStudentProfile()" class="flex-1 min-w-[120px] py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition flex items-center justify-center gap-1.5">
+                  <i class="fa-solid fa-right-left"></i> เปลี่ยนผู้ใช้
+                </button>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-3 leading-relaxed">
+                <i class="fa-solid fa-shield-halved mr-1"></i>
+                ข้อมูลจำไว้เฉพาะในเบราว์เซอร์ของเครื่องนี้ หากใช้โทรศัพท์ร่วมกับผู้อื่น กรุณากด "เปลี่ยนผู้ใช้"
+              </p>
+            </div>
+
+            <!-- STUDENT REGISTRATION FORM CARD -->
+            <div id="studentFormCard" class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200">
+              <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
+                <h2 class="text-base font-bold text-navy-900 flex items-center gap-2">
+                  <i class="fa-solid fa-user-graduate text-gold-500"></i> ข้อมูลนิสิต
+                </h2>
+                <button type="button" id="btnCancelEditProfile" onclick="cancelEditSavedProfile()" class="hidden text-xs font-semibold text-slate-500 hover:text-navy-900 px-2.5 py-1 rounded-lg bg-slate-100 transition">
+                  ยกเลิกการแก้ไข
+                </button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1.5">รหัสนิสิต <span class="text-rose-500">*</span></label>
+                  <input type="text" id="stId" required placeholder="เช่น 66010112345" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-navy-700 focus:border-navy-700 outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1.5">ชื่อ-นามสกุล <span class="text-rose-500">*</span></label>
+                  <input type="text" id="stName" required placeholder="เช่น นายสมชาย ใจดี" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-navy-700 focus:border-navy-700 outline-none" />
+                </div>
+                <div class="sm:col-span-2">
+                  <label class="block text-xs font-semibold text-slate-700 mb-1.5">คณะ (รวมทุกคณะในรายการเดียว) <span class="text-rose-500">*</span></label>
+                  <select id="stFaculty" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-navy-700 focus:border-navy-700 outline-none">
+                    <option value="">-- กรุณาเลือกคณะ --</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1.5">สาขาวิชา / ชั้นปี <span class="text-rose-500">*</span></label>
+                  <input type="text" id="stMajor" required placeholder="เช่น วิทยาการคอมพิวเตอร์ ปี 2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-navy-700 focus:border-navy-700 outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1.5">ประเภทเครื่องแบบ <span class="text-rose-500">*</span></label>
+                  <select id="stUniformType" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-navy-700 focus:border-navy-700 outline-none">
+                    <option value="ชุดนิสิตปกติชาย">ชุดนิสิตปกติชาย</option>
+                    <option value="ชุดนิสิตปกติหญิง">ชุดนิสิตปกติหญิง</option>
+                    <option value="ชุดพิธีการ">ชุดพิธีการ</option>
+                    <option value="ชุดปฏิบัติการ/ชุดคณะ">ชุดปฏิบัติการ / ชุดคณะ</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Remember Profile Checkbox -->
+              <label class="mt-4 flex items-start gap-2.5 p-3 rounded-xl bg-navy-50 border border-navy-100 cursor-pointer hover:bg-navy-100/70 transition">
+                <input type="checkbox" id="chkRememberProfile" class="mt-0.5 w-4 h-4 rounded accent-navy-800" checked />
+                <div class="text-xs leading-relaxed">
+                  <span class="font-bold text-navy-900">จำข้อมูลส่วนตัวไว้ในเครื่องนี้สำหรับครั้งถัดไป</span>
+                  <span class="block text-slate-500">ครั้งต่อไปสแกน QR Code แล้วไม่ต้องกรอกข้อมูลซ้ำ แค่ถ่ายรูปส่งได้เลย</span>
+                </div>
+              </label>
+
+              <button type="button" id="btnSaveEditedProfile" onclick="saveEditedStudentProfile()" class="hidden mt-3 w-full py-2.5 rounded-xl text-sm font-bold bg-navy-800 text-white hover:bg-navy-900 transition">
+                <i class="fa-solid fa-floppy-disk mr-1"></i> บันทึกข้อมูลที่แก้ไข
+              </button>
+            </div>
+
+            <!-- Self Checklist -->
+            <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200">
+              <h2 class="text-base font-bold text-navy-900 mb-3 pb-2 border-b border-slate-100 flex items-center gap-2">
+                <i class="fa-solid fa-clipboard-check text-gold-500"></i> ตรวจสอบตนเองก่อนส่ง
+              </h2>
+              <div class="space-y-2.5 text-sm text-slate-700">
+                <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 cursor-pointer transition">
+                  <input type="checkbox" id="chkShirt" class="mt-0.5 w-4 h-4 rounded text-navy-800 accent-navy-800" checked />
+                  <span>เสื้อ กระดุม เข็มตรามหาวิทยาลัย ถูกต้องตามระเบียบ</span>
+                </label>
+                <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 cursor-pointer transition">
+                  <input type="checkbox" id="chkBeltTie" class="mt-0.5 w-4 h-4 rounded text-navy-800 accent-navy-800" checked />
+                  <span>เข็มขัดและเนกไท (ถ้ามี) ถูกระเบียบ</span>
+                </label>
+                <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 cursor-pointer transition">
+                  <input type="checkbox" id="chkBottom" class="mt-0.5 w-4 h-4 rounded text-navy-800 accent-navy-800" checked />
+                  <span>กางเกงหรือกระโปรง สีและระดับความยาวถูกระเบียบ</span>
+                </label>
+                <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 cursor-pointer transition">
+                  <input type="checkbox" id="chkShoes" class="mt-0.5 w-4 h-4 rounded text-navy-800 accent-navy-800" checked />
+                  <span>รองเท้าและถุงเท้าสุภาพ ถูกระเบียบ</span>
+                </label>
+                <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 cursor-pointer transition">
+                  <input type="checkbox" id="chkHair" class="mt-0.5 w-4 h-4 rounded text-navy-800 accent-navy-800" checked />
+                  <span>ทรงผมสุภาพ เรียบร้อย ไม่บดบังใบหน้า</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Camera Capture & Upload -->
+          <div class="lg:col-span-6 space-y-5">
+            <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200 flex flex-col h-full">
+              <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
+                <h2 class="text-base font-bold text-navy-900 flex items-center gap-2">
+                  <i class="fa-solid fa-camera text-gold-500"></i> ถ่ายรูปยืนยันการแต่งกาย <span class="text-rose-500">*</span>
+                </h2>
+                <span id="photoSizeBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">ยังไม่แนบรูป</span>
+              </div>
+
+              <!-- Camera/Preview Viewport -->
+              <div class="relative w-full aspect-[3/4] max-h-[420px] mx-auto rounded-2xl overflow-hidden bg-navy-950 border-2 border-slate-200 flex items-center justify-center mb-4">
+                <!-- Idle placeholder -->
+                <div id="cameraIdleBox" class="text-center text-slate-300 px-6">
+                  <i class="fa-solid fa-camera text-4xl mb-3 text-slate-500"></i>
+                  <p class="text-sm font-medium text-white">ถ่ายรูปหรืออัปโหลดรูปการแต่งกาย</p>
+                  <p class="text-xs text-slate-400 mt-1">แนะนำให้เห็นตั้งแต่ศีรษะถึงรองเท้า หรือครึ่งตัวที่เห็นเข็มกลัดและเข็มขัดชัดเจน</p>
+                </div>
+
+                <!-- Live Video -->
+                <video id="cameraVideo" autoplay playsinline muted class="hidden w-full h-full object-cover"></video>
+                <div id="cameraGuide" class="hidden camera-guide-frame"></div>
+
+                <!-- Captured Image Preview -->
+                <img id="photoPreview" src="" alt="ตัวอย่างภาพที่ถ่าย" class="hidden w-full h-full object-contain bg-navy-950" />
+              </div>
+
+              <!-- Controls -->
+              <div class="flex flex-wrap gap-2 justify-center mb-4">
+                <button type="button" id="btnOpenCamera" onclick="startCamera()" class="flex-1 min-w-[140px] py-2.5 px-4 rounded-xl text-sm font-semibold bg-navy-800 text-white hover:bg-navy-900 transition flex items-center justify-center gap-2">
+                  <i class="fa-solid fa-video"></i> เปิดกล้องถ่ายรูป
+                </button>
+                <button type="button" id="btnCapturePhoto" onclick="captureFromCamera()" class="hidden flex-1 min-w-[140px] py-2.5 px-4 rounded-xl text-sm font-semibold bg-gold-500 text-navy-950 hover:bg-gold-400 transition flex items-center justify-center gap-2">
+                  <i class="fa-solid fa-circle-dot"></i> กดถ่ายรูป
+                </button>
+                <button type="button" id="btnSwitchCam" onclick="switchCameraFacing()" class="hidden py-2.5 px-3 rounded-xl text-sm font-medium bg-slate-200 text-slate-800 hover:bg-slate-300 transition" title="สลับกล้องหน้า/หลัง">
+                  <i class="fa-solid fa-camera-rotate"></i>
+                </button>
+                <button type="button" id="btnRetakePhoto" onclick="retakePhoto()" class="hidden py-2.5 px-4 rounded-xl text-sm font-medium bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition flex items-center gap-1.5">
+                  <i class="fa-solid fa-rotate-left"></i> ถ่ายใหม่
+                </button>
+                <label class="flex-1 min-w-[140px] py-2.5 px-4 rounded-xl text-sm font-semibold bg-slate-100 text-navy-900 border border-slate-300 hover:bg-slate-200 transition flex items-center justify-center gap-2 cursor-pointer">
+                  <i class="fa-solid fa-upload"></i> อัปโหลดรูปจากเครื่อง
+                  <input type="file" id="filePhotoInput" accept="image/*" capture="environment" class="hidden" onchange="handleFileUpload(event)" />
+                </label>
+              </div>
+
+              <div class="text-[11px] text-slate-500 bg-slate-50 p-3 rounded-xl border border-slate-200 mb-5">
+                <i class="fa-solid fa-circle-info text-navy-700 mr-1"></i>
+                ระบบจะย่อขนาดและบีบอัดรูปอัตโนมัติ (ไม่เกิน 720px, JPEG) เพื่อให้บันทึกข้อมูลรวดเร็วและเสถียรบนฐานข้อมูล
+              </div>
+
+              <button type="submit" id="btnSubmitDress" class="mt-auto w-full py-3.5 rounded-xl text-base font-bold bg-gradient-to-r from-navy-800 to-navy-900 text-white hover:from-navy-900 hover:to-navy-950 shadow-lg transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-paper-plane text-gold-400"></i> ส่งข้อมูลและรูปยืนยันการแต่งกาย
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <!-- ===== STUDENT TAB 2: FACULTY DRESS GUIDE (REAL PHOTO FRAMES) ===== -->
+      <div id="studentPanel-guide" class="student-panel hidden fade-in">
+        <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200 mb-5">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h2 class="text-lg font-bold text-navy-900 flex items-center gap-2">
+                <i class="fa-solid fa-book-open text-gold-500"></i> คู่มือและภาพถ่ายการแต่งกายถูกระเบียบตามคณะ
+              </h2>
+              <p class="text-xs sm:text-sm text-slate-500 mt-0.5">แสดงภาพถ่ายจริงจากเว็บไซต์ทางการของแต่ละคณะ (ไม่ใช้ภาพการ์ตูน)</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <select id="guideFacultyFilter" onchange="renderFacultyGuide()" class="px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-navy-700 outline-none">
+                <!-- Populated dynamically -->
+              </select>
+              <select id="guideTypeFilter" onchange="renderFacultyGuide()" class="px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-navy-700 outline-none">
+                <option value="all">แสดงทุกประเภท</option>
+                <option value="male">ชุดนิสิตปกติชาย</option>
+                <option value="female">ชุดนิสิตปกติหญิง</option>
+                <option value="ceremony">ชุดพิธีการ</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div id="facultyGuideContent" class="space-y-5">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- ===== STUDENT TAB 3: CHECK MY STATUS ===== -->
+      <div id="studentPanel-status" class="student-panel hidden fade-in">
+        <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200 mb-5">
+          <h2 class="text-lg font-bold text-navy-900 mb-1 flex items-center gap-2">
+            <i class="fa-solid fa-magnifying-glass text-gold-500"></i> ตรวจสอบสถานะการส่งของฉัน
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-500 mb-4">ระบบดึงรหัสนิสิตที่จำไว้ให้อัตโนมัติ หรือพิมพ์รหัสนิสิตอื่นเพื่อค้นหาได้</p>
+          <div class="flex flex-col sm:flex-row gap-2.5 max-w-xl">
+            <div class="relative flex-1">
+              <input type="text" id="statusSearchInput" placeholder="กรอกรหัสนิสิต เช่น 66010112345" class="w-full px-4 py-2.5 pr-9 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-navy-700 outline-none" onkeydown="if(event.key==='Enter') searchMyStatus()" />
+              <button type="button" onclick="clearStatusSearch()" title="ล้างช่องค้นหา" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                <i class="fa-solid fa-circle-xmark"></i>
+              </button>
+            </div>
+            <button onclick="searchMyStatus()" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-navy-800 text-white hover:bg-navy-900 transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-search"></i> ค้นหา
+            </button>
+          </div>
+        </div>
+
+        <div id="statusSearchResults" class="space-y-4">
+          <div class="text-center py-12 bg-white rounded-2xl border border-dashed border-slate-300 text-slate-400">
+            <i class="fa-regular fa-id-badge text-4xl mb-2"></i>
+            <p class="text-sm">กรอกรหัสนิสิตด้านบนเพื่อดูประวัติการส่ง</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ################################################################## -->
+    <!-- #################### ADMIN PORTAL (หลังบ้าน) ##################### -->
+    <!-- ################################################################## -->
+    <section id="adminPortal" class="hidden fade-in">
+
+      <!-- ===== ADMIN LOGIN GATE ===== -->
+      <div id="adminLoginView" class="max-w-md mx-auto my-8 sm:my-12 bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden fade-in">
+        <div class="bg-navy-900 text-white p-6 text-center border-b-4 border-gold-500">
+          <div class="w-14 h-14 mx-auto rounded-2xl bg-gold-500/20 text-gold-400 flex items-center justify-center mb-3 border border-gold-400/30">
+            <i class="fa-solid fa-shield-halved text-2xl"></i>
+          </div>
+          <h2 class="text-lg font-bold">เข้าสู่ระบบผู้ดูแลระบบ (หลังบ้าน)</h2>
+          <p class="text-xs text-slate-300 mt-1">สำหรับเจ้าหน้าที่ตรวจสอบการแต่งกายและผู้ดูแลข้อมูล</p>
+        </div>
+        <form onsubmit="handleAdminLogin(event)" class="p-6 space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">รหัสผ่านผู้ดูแลระบบ (Admin PIN)</label>
+            <input type="password" id="adminPinInput" required placeholder="กรอกรหัสผ่าน" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-navy-800 outline-none" />
+          </div>
+          <div class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2">
+            <i class="fa-solid fa-key mt-0.5 text-amber-600"></i>
+            <div>รหัสผ่านเริ่มต้นสำหรับทดสอบ: <strong class="font-mono">admin1234</strong> (สามารถเปลี่ยนได้ในหน้าตั้งค่าระบบ)</div>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl text-sm font-bold bg-navy-800 text-white hover:bg-navy-900 transition shadow">
+            เข้าสู่ระบบ
+          </button>
+          <button type="button" onclick="switchAppMode('student')" class="w-full py-2 rounded-xl text-xs font-medium text-slate-500 hover:bg-slate-100 transition">
+            ← กลับไปหน้าบ้าน (สำหรับนิสิต)
+          </button>
+        </form>
+      </div>
+
+      <!-- ===== ADMIN WORKSPACE (after login) ===== -->
+      <div id="adminWorkspace" class="hidden">
+        <!-- Admin Tab Bar -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-1.5 mb-5 flex flex-wrap gap-1.5 no-print">
+          <button onclick="switchAdminTab('dashboard')" id="adTab-dashboard" class="admin-tab-btn px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition bg-navy-800 text-white shadow-sm">
+            <i class="fa-solid fa-chart-pie"></i> แดชบอร์ดสรุปข้อมูล
+          </button>
+          <button onclick="switchAdminTab('queue')" id="adTab-queue" class="admin-tab-btn px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition text-slate-600 hover:bg-slate-100">
+            <i class="fa-solid fa-list-check"></i> ตรวจสอบรูปภาพนิสิต
+            <span id="pendingBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] bg-amber-500 text-white font-bold">0</span>
+          </button>
+          <button onclick="switchAdminTab('qr')" id="adTab-qr" class="admin-tab-btn px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition text-slate-600 hover:bg-slate-100">
+            <i class="fa-solid fa-qrcode"></i> QR Code รวมทุกคณะ
+          </button>
+          <button onclick="switchAdminTab('faculties')" id="adTab-faculties" class="admin-tab-btn px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition text-slate-600 hover:bg-slate-100">
+            <i class="fa-solid fa-building-columns"></i> จัดการข้อมูลคณะ & รูปจริง
+          </button>
+          <button onclick="switchAdminTab('settings')" id="adTab-settings" class="admin-tab-btn px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition text-slate-600 hover:bg-slate-100">
+            <i class="fa-solid fa-gear"></i> ตั้งค่าระบบ
+          </button>
+          <button onclick="logoutAdmin()" class="ml-auto px-3 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-right-from-bracket"></i> ออกจากระบบ
+          </button>
+        </div>
+
+        <!-- ===== ADMIN TAB 1: DASHBOARD ===== -->
+        <div id="adminPanel-dashboard" class="admin-panel fade-in">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4 no-print">
+            <div>
+              <h2 class="text-lg sm:text-xl font-bold text-navy-900">แดชบอร์ดสรุปภาพรวมการแต่งกาย</h2>
+              <p class="text-xs text-slate-500">ข้อมูลอัปเดตแบบเรียลไทม์ตามรายการที่นิสิตบันทึกเข้ามา</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="seedSampleSubmissions()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-gold-500 text-navy-950 hover:bg-gold-400 transition flex items-center gap-1.5 shadow-sm">
+                <i class="fa-solid fa-flask"></i> เพิ่มข้อมูลตัวอย่าง 12 รายการ
+              </button>
+              <button onclick="confirmClearSampleData()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white text-rose-700 border border-rose-200 hover:bg-rose-50 transition flex items-center gap-1.5">
+                <i class="fa-solid fa-trash-can"></i> ล้างข้อมูลทดสอบ
+              </button>
+            </div>
+          </div>
+
+          <!-- KPI Cards -->
+          <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 mb-5">
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+              <div class="text-xs font-medium text-slate-500">ยอดส่งทั้งหมด</div>
+              <div id="kpiTotal" class="text-2xl sm:text-3xl font-bold text-navy-900 mt-1">0</div>
+              <div class="text-[11px] text-slate-400 mt-1"><i class="fa-solid fa-layer-group mr-1"></i>รายการ</div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-200 border-l-4 border-l-emerald-500">
+              <div class="text-xs font-medium text-emerald-700">ผ่าน / ถูกระเบียบ</div>
+              <div id="kpiApproved" class="text-2xl sm:text-3xl font-bold text-emerald-700 mt-1">0</div>
+              <div class="text-[11px] text-emerald-600 mt-1"><i class="fa-solid fa-circle-check mr-1"></i>อนุมัติแล้ว</div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-amber-200 border-l-4 border-l-amber-500">
+              <div class="text-xs font-medium text-amber-700">รอตรวจสอบ</div>
+              <div id="kpiPending" class="text-2xl sm:text-3xl font-bold text-amber-600 mt-1">0</div>
+              <div class="text-[11px] text-amber-600 mt-1"><i class="fa-solid fa-clock mr-1"></i>รอเจ้าหน้าที่</div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-rose-200 border-l-4 border-l-rose-500">
+              <div class="text-xs font-medium text-rose-700">ต้องแก้ไข</div>
+              <div id="kpiRejected" class="text-2xl sm:text-3xl font-bold text-rose-600 mt-1">0</div>
+              <div class="text-[11px] text-rose-600 mt-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i>แจ้งนิสิตแล้ว</div>
+            </div>
+            <div class="col-span-2 lg:col-span-1 bg-gradient-to-br from-navy-800 to-navy-900 rounded-2xl p-4 shadow-sm text-white">
+              <div class="text-xs font-medium text-gold-300">อัตราความเรียบร้อย</div>
+              <div id="kpiRate" class="text-2xl sm:text-3xl font-bold text-white mt-1">0%</div>
+              <div class="text-[11px] text-slate-300 mt-1">เทียบจากรายการที่ตรวจแล้ว</div>
+            </div>
+          </div>
+
+          <!-- Charts Row -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-5">
+            <div class="lg:col-span-8 bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+              <h3 class="text-sm font-bold text-navy-900 mb-3 flex items-center gap-2">
+                <i class="fa-solid fa-chart-column text-gold-500"></i> จำนวนการส่งแยกตามคณะและสถานะ
+              </h3>
+              <div class="relative h-[280px] w-full">
+                <canvas id="chartFacultyStacked"></canvas>
+              </div>
+            </div>
+            <div class="lg:col-span-4 bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+              <h3 class="text-sm font-bold text-navy-900 mb-3 flex items-center gap-2">
+                <i class="fa-solid fa-chart-pie text-gold-500"></i> สัดส่วนสถานะการแต่งกายรวม
+              </h3>
+              <div class="relative h-[280px] w-full flex items-center justify-center">
+                <canvas id="chartStatusDoughnut"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 mb-5">
+            <h3 class="text-sm font-bold text-navy-900 mb-3 flex items-center gap-2">
+              <i class="fa-solid fa-chart-line text-gold-500"></i> แนวโน้มจำนวนการส่งรายวัน (ย้อนหลัง 7 วัน)
+            </h3>
+            <div class="relative h-[220px] w-full">
+              <canvas id="chartDailyTrend"></canvas>
+            </div>
+          </div>
+
+          <!-- Faculty Summary Table -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 class="text-sm font-bold text-navy-900 flex items-center gap-2">
+                <i class="fa-solid fa-table text-gold-500"></i> ตารางสรุปภาพรวมรายคณะ
+              </h3>
+              <button onclick="exportCSV()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition">
+                <i class="fa-solid fa-file-csv mr-1"></i> ส่งออก CSV
+              </button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left">
+                <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                  <tr>
+                    <th class="py-3 px-4">คณะ</th>
+                    <th class="py-3 px-3 text-center">ส่งทั้งหมด</th>
+                    <th class="py-3 px-3 text-center text-emerald-700">ผ่าน</th>
+                    <th class="py-3 px-3 text-center text-amber-700">รอตรวจ</th>
+                    <th class="py-3 px-3 text-center text-rose-700">ต้องแก้ไข</th>
+                    <th class="py-3 px-4 text-right">% ผ่านระเบียบ</th>
+                  </tr>
+                </thead>
+                <tbody id="facultySummaryTableBody" class="divide-y divide-slate-100">
+                  <!-- Populated dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== ADMIN TAB 2: VERIFICATION QUEUE ===== -->
+        <div id="adminPanel-queue" class="admin-panel hidden fade-in">
+          <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 mb-4 no-print">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 class="text-lg font-bold text-navy-900">ตรวจสอบรูปภาพการแต่งกายนิสิต</h2>
+                <p class="text-xs text-slate-500">กดที่รูปภาพเพื่อขยายดูรายละเอียดเต็มจอและดำเนินการอนุมัติหรือแจ้งแก้ไข</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="exportCSV()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition flex items-center gap-1.5">
+                  <i class="fa-solid fa-file-excel"></i> ส่งออก CSV (ภาษาไทย)
+                </button>
+                <button onclick="printSummaryReport()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-navy-800 text-white hover:bg-navy-900 transition flex items-center gap-1.5">
+                  <i class="fa-solid fa-print"></i> พิมพ์รายงานสรุป
+                </button>
+              </div>
+            </div>
+
+            <!-- Filters -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <input type="text" id="qSearch" oninput="renderQueueTable()" placeholder="ค้นหารหัสนิสิต หรือ ชื่อ..." class="px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-navy-700 outline-none" />
+              <select id="qFaculty" onchange="renderQueueTable()" class="px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-navy-700 outline-none"></select>
+              <select id="qStatus" onchange="renderQueueTable()" class="px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-navy-700 outline-none">
+                <option value="all">ทุกสถานะ</option>
+                <option value="รอตรวจสอบ">รอตรวจสอบ</option>
+                <option value="ผ่าน (ถูกระเบียบ)">ผ่าน (ถูกระเบียบ)</option>
+                <option value="ต้องแก้ไข">ต้องแก้ไข</option>
+              </select>
+              <input type="date" id="qDate" onchange="renderQueueTable()" class="px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-navy-700 outline-none" />
+            </div>
+          </div>
+
+          <div id="reportPrintableArea" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="hidden print-only p-4 border-b border-slate-300 mb-3">
+              <h2 class="text-lg font-bold text-navy-900">รายงานสรุปการตรวจสอบการแต่งกายนิสิต</h2>
+              <p id="reportPrintMeta" class="text-xs text-slate-600"></p>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left">
+                <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                  <tr>
+                    <th class="py-3 px-4">รูปถ่าย</th>
+                    <th class="py-3 px-3">รหัส / ชื่อ-นามสกุล</th>
+                    <th class="py-3 px-3">คณะ / ประเภท</th>
+                    <th class="py-3 px-3">วันที่-เวลา</th>
+                    <th class="py-3 px-3">สถานะ</th>
+                    <th class="py-3 px-4 text-right no-print">ดำเนินการ</th>
+                  </tr>
+                </thead>
+                <tbody id="queueTableBody" class="divide-y divide-slate-100">
+                  <!-- Populated dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== ADMIN TAB 3: UNIFIED QR CODE (ALL FACULTIES) ===== -->
+        <div id="adminPanel-qr" class="admin-panel hidden fade-in">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <!-- Control Panel -->
+            <div class="lg:col-span-5 bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200 no-print">
+              <h2 class="text-lg font-bold text-navy-900 mb-1 flex items-center gap-2">
+                <i class="fa-solid fa-qrcode text-gold-500"></i> QR Code รวมทุกคณะ (พร้อมใช้งาน)
+              </h2>
+              <p class="text-xs text-slate-500 mb-4">คิวอาร์โค้ดเดียวสำหรับนิสิตทุกคณะ สแกนแล้วเข้าหน้าบ้านเพื่อกรอกข้อมูลและถ่ายรูปได้ทันที</p>
+
+              <div class="space-y-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1.5">URL หน้าบ้านสำหรับสร้าง QR Code</label>
+                  <input type="url" id="qrTargetUrlInput" oninput="generateUnifiedQR()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono focus:ring-2 focus:ring-navy-700 outline-none" />
+                  <p class="text-[11px] text-slate-400 mt-1">ระบบดึง URL หน้าบ้านอัตโนมัติ (ตัด <code>?mode=admin</code> ออกแล้ว) คุณสามารถแก้ไขเป็นโดเมนจริงเมื่อนำไปเผยแพร่ได้ทันที</p>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1.5">คำโปรยบนโปสเตอร์</label>
+                  <input type="text" id="qrPosterSubtitle" value="สแกนครั้งแรกลงทะเบียน ครั้งถัดไปถ่ายรูปส่งได้เลย — รวมทุกคณะ" oninput="updateQRPosterText()" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-navy-700 outline-none" />
+                </div>
+
+                <div class="pt-2 space-y-2.5">
+                  <button onclick="downloadQRCodePNG()" class="w-full py-3 rounded-xl text-sm font-bold bg-navy-800 text-white hover:bg-navy-900 transition flex items-center justify-center gap-2 shadow">
+                    <i class="fa-solid fa-download text-gold-400"></i> ดาวน์โหลด QR Code (PNG ความละเอียดสูง)
+                  </button>
+                  <button onclick="printQRPoster()" class="w-full py-3 rounded-xl text-sm font-bold bg-gold-500 text-navy-950 hover:bg-gold-400 transition flex items-center justify-center gap-2 shadow-sm">
+                    <i class="fa-solid fa-print"></i> พิมพ์ / บันทึกโปสเตอร์ A4
+                  </button>
+                  <button onclick="copyQRUrl()" class="w-full py-2.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200 transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-copy"></i> คัดลอกลิงก์หน้าบ้าน
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Printable Poster Preview -->
+            <div class="lg:col-span-7 flex justify-center">
+              <div id="qrPosterPrintable" class="w-full max-w-[560px] bg-white rounded-3xl shadow-xl border-4 border-navy-900 overflow-hidden">
+                <div class="bg-navy-900 text-white px-6 py-6 text-center border-b-4 border-gold-500">
+                  <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-gold-500 text-navy-950 mb-3 shadow">
+                    <i class="fa-solid fa-graduation-cap text-2xl"></i>
+                  </div>
+                  <div id="posterInstitution" class="text-xs uppercase tracking-widest text-gold-300 font-semibold">กองกิจการนิสิต</div>
+                  <h3 id="posterTitle" class="text-xl sm:text-2xl font-bold mt-1">ระบบตรวจสอบและยืนยันการแต่งกายนิสิต</h3>
+                  <p id="posterSubtitleText" class="text-xs sm:text-sm text-slate-200 mt-1.5">สแกนครั้งแรกลงทะเบียน ครั้งถัดไปถ่ายรูปส่งได้เลย — รวมทุกคณะ</p>
+                </div>
+
+                <div class="p-6 sm:p-8 text-center bg-gradient-to-b from-white to-slate-50">
+                  <div class="inline-block p-4 bg-white rounded-2xl shadow-md border-2 border-gold-400">
+                    <div id="unifiedQRContainer" class="flex items-center justify-center w-[240px] h-[240px] mx-auto"></div>
+                  </div>
+                  <div class="mt-3">
+                    <span class="inline-block px-3 py-1 rounded-full bg-navy-100 text-navy-900 text-xs font-semibold">
+                      <i class="fa-solid fa-check-double text-gold-600 mr-1"></i> ใช้ได้ทุกคณะ ไม่ต้องแยก QR Code
+                    </span>
+                  </div>
+                  <div id="posterUrlDisplay" class="mt-2 text-[10px] font-mono text-slate-400 break-all px-4"></div>
+
+                  <!-- Steps 1-2-3 -->
+                  <div class="mt-6 grid grid-cols-3 gap-3 text-center">
+                    <div class="bg-white p-3 rounded-xl border border-slate-200">
+                      <div class="w-7 h-7 mx-auto rounded-full bg-navy-900 text-gold-400 text-xs font-bold flex items-center justify-center mb-1.5">1</div>
+                      <div class="text-xs font-bold text-navy-900">สแกน QR</div>
+                      <div class="text-[10px] text-slate-500 mt-0.5">เปิดหน้าลงทะเบียน</div>
+                    </div>
+                    <div class="bg-white p-3 rounded-xl border border-slate-200">
+                      <div class="w-7 h-7 mx-auto rounded-full bg-navy-900 text-gold-400 text-xs font-bold flex items-center justify-center mb-1.5">2</div>
+                      <div class="text-xs font-bold text-navy-900">กรอกข้อมูล</div>
+                      <div class="text-[10px] text-slate-500 mt-0.5">เลือกคณะของคุณ</div>
+                    </div>
+                    <div class="bg-white p-3 rounded-xl border border-slate-200">
+                      <div class="w-7 h-7 mx-auto rounded-full bg-navy-900 text-gold-400 text-xs font-bold flex items-center justify-center mb-1.5">3</div>
+                      <div class="text-xs font-bold text-navy-900">ถ่ายรูปส่ง</div>
+                      <div class="text-[10px] text-slate-500 mt-0.5">รอผลตรวจสอบ</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== ADMIN TAB 4: MANAGE FACULTIES & REAL PHOTOS ===== -->
+        <div id="adminPanel-faculties" class="admin-panel hidden fade-in">
+          <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-navy-900">จัดการข้อมูลคณะและรูปการแต่งกายจริง</h2>
+              <p class="text-xs text-slate-500">อัปโหลดรูปภาพจริงจากเว็บไซต์คณะหรือวาง URL เพื่อแสดงในหน้าคู่มือสำหรับนิสิต (ชุดข้อมูลเริ่มต้นเป็นข้อมูลตัวอย่างแก้ไขได้)</p>
+            </div>
+            <button onclick="openFacultyEditor(null)" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-navy-800 text-white hover:bg-navy-900 transition flex items-center gap-1.5">
+              <i class="fa-solid fa-plus"></i> เพิ่มคณะใหม่
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- Faculty List -->
+            <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden max-h-[680px] flex flex-col">
+              <div class="p-3 bg-slate-50 border-b border-slate-200">
+                <input type="text" id="facAdminSearch" oninput="renderAdminFacultyList()" placeholder="ค้นหาชื่อคณะ..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white outline-none focus:ring-2 focus:ring-navy-700" />
+              </div>
+              <div id="adminFacultyList" class="divide-y divide-slate-100 overflow-y-auto flex-1">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+
+            <!-- Faculty Editor -->
+            <div class="lg:col-span-7 bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200">
+              <h3 id="facEditorTitle" class="text-base font-bold text-navy-900 mb-4 pb-2 border-b border-slate-100">เลือกคณะทางซ้ายเพื่อแก้ไขข้อมูล</h3>
+              <form id="facultyEditorForm" onsubmit="saveFacultyEditor(event)" class="space-y-4">
+                <input type="hidden" id="editFacId" />
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อคณะ <span class="text-rose-500">*</span></label>
+                    <input type="text" id="editFacName" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-navy-700" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">URL เว็บไซต์อย่างเป็นทางการของคณะ</label>
+                    <input type="url" id="editFacUrl" placeholder="https://..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-navy-700" />
+                  </div>
+                </div>
+
+                <!-- Real Photo Inputs -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                  <!-- Male Photo -->
+                  <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <div class="text-xs font-bold text-navy-900">รูปจริง: ชุดปกติชาย</div>
+                    <img id="prevFacMale" src="" class="hidden w-full h-28 object-cover rounded-lg border border-slate-200 bg-white" />
+                    <input type="url" id="editFacImgMale" placeholder="วาง URL รูปจริง" oninput="previewFacUrl('Male')" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" />
+                    <label class="block text-center py-1.5 px-2 rounded-lg bg-navy-800 text-white text-[11px] font-medium cursor-pointer hover:bg-navy-900 transition">
+                      อัปโหลดไฟล์รูป
+                      <input type="file" accept="image/*" class="hidden" onchange="uploadFacultyPhoto(event, 'Male')" />
+                    </label>
+                  </div>
+                  <!-- Female Photo -->
+                  <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <div class="text-xs font-bold text-navy-900">รูปจริง: ชุดปกติหญิง</div>
+                    <img id="prevFacFemale" src="" class="hidden w-full h-28 object-cover rounded-lg border border-slate-200 bg-white" />
+                    <input type="url" id="editFacImgFemale" placeholder="วาง URL รูปจริง" oninput="previewFacUrl('Female')" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" />
+                    <label class="block text-center py-1.5 px-2 rounded-lg bg-navy-800 text-white text-[11px] font-medium cursor-pointer hover:bg-navy-900 transition">
+                      อัปโหลดไฟล์รูป
+                      <input type="file" accept="image/*" class="hidden" onchange="uploadFacultyPhoto(event, 'Female')" />
+                    </label>
+                  </div>
+                  <!-- Ceremony Photo -->
+                  <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <div class="text-xs font-bold text-navy-900">รูปจริง: ชุดพิธีการ</div>
+                    <img id="prevFacCeremony" src="" class="hidden w-full h-28 object-cover rounded-lg border border-slate-200 bg-white" />
+                    <input type="url" id="editFacImgCeremony" placeholder="วาง URL รูปจริง" oninput="previewFacUrl('Ceremony')" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" />
+                    <label class="block text-center py-1.5 px-2 rounded-lg bg-navy-800 text-white text-[11px] font-medium cursor-pointer hover:bg-navy-900 transition">
+                      อัปโหลดไฟล์รูป
+                      <input type="file" accept="image/*" class="hidden" onchange="uploadFacultyPhoto(event, 'Ceremony')" />
+                    </label>
+                  </div>
+                </div>
+
+                <!-- Dress Details -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">เสื้อ</label>
+                    <input type="text" id="editFacShirt" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">กระดุม / เข็มตรามหาวิทยาลัย</label>
+                    <input type="text" id="editFacButtonPin" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">เนกไท / เข็มขัด</label>
+                    <input type="text" id="editFacTieBelt" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">กางเกง / กระโปรง</label>
+                    <input type="text" id="editFacBottom" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">รองเท้า / ถุงเท้า</label>
+                    <input type="text" id="editFacShoes" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">ทรงผม / ข้อกำหนดเพิ่มเติม</label>
+                    <input type="text" id="editFacHair" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                  </div>
+                </div>
+
+                <div class="pt-3 flex flex-wrap gap-2 justify-between">
+                  <button type="button" id="btnDeleteFaculty" onclick="deleteCurrentFaculty()" class="hidden px-4 py-2 rounded-xl text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 transition">
+                    <i class="fa-solid fa-trash mr-1"></i> ลบคณะนี้
+                  </button>
+                  <button type="submit" class="ml-auto px-5 py-2.5 rounded-xl text-sm font-bold bg-navy-800 text-white hover:bg-navy-900 transition shadow">
+                    <i class="fa-solid fa-floppy-disk mr-1"></i> บันทึกข้อมูลคณะ
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== ADMIN TAB 5: SYSTEM SETTINGS ===== -->
+        <div id="adminPanel-settings" class="admin-panel hidden fade-in">
+          <div class="max-w-2xl space-y-5">
+            <form onsubmit="saveSystemSettings(event)" class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
+              <h2 class="text-lg font-bold text-navy-900 pb-2 border-b border-slate-100 flex items-center gap-2">
+                <i class="fa-solid fa-gear text-gold-500"></i> ตั้งค่าระบบและสถาบัน
+              </h2>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อระบบ</label>
+                <input type="text" id="setSystemName" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-navy-700" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อสถาบัน / หน่วยงาน</label>
+                  <input type="text" id="setInstitution" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-navy-700" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">ปีการศึกษา / ภาคเรียน</label>
+                  <input type="text" id="setTerm" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-navy-700" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">เปลี่ยนรหัสผ่านเข้าหลังบ้าน (Admin PIN)</label>
+                <input type="text" id="setAdminPin" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono outline-none focus:ring-2 focus:ring-navy-700" />
+              </div>
+              <label class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+                <input type="checkbox" id="setDefaultRememberProfile" class="w-4 h-4 rounded accent-navy-800" />
+                <span class="text-xs font-medium text-slate-700">เปิดใช้งานตัวเลือก "จำข้อมูลส่วนตัวนิสิตอัตโนมัติ" เป็นค่าเริ่มต้น</span>
+              </label>
+              <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-navy-800 text-white hover:bg-navy-900 transition shadow">
+                <i class="fa-solid fa-floppy-disk mr-1"></i> บันทึกการตั้งค่า
+              </button>
+            </form>
+
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-3">
+              <h3 class="text-base font-bold text-navy-900">สำรองข้อมูลและการรีเซ็ต</h3>
+              <div class="flex flex-wrap gap-3">
+                <button onclick="exportBackupJSON()" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition flex items-center gap-2">
+                  <i class="fa-solid fa-download"></i> สำรองข้อมูลทั้งหมด (Export JSON)
+                </button>
+                <button onclick="confirmResetAllData()" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition flex items-center gap-2">
+                  <i class="fa-solid fa-triangle-exclamation"></i> รีเซ็ตข้อมูลเริ่มต้น
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500 no-print mt-8">
+    <div id="footerText">ระบบตรวจสอบและยืนยันการแต่งกายนิสิต • รองรับการใช้งานทั้งมือถือและคอมพิวเตอร์</div>
+  </footer>
+
+  <!-- ==================== APPLICATION SCRIPT (FIREBASE + LOCAL FALLBACK) ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, doc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ==================== DEFAULT DATA (SAMPLE FACULTIES) ====================
+    const DEFAULT_SETTINGS = {
+      systemName: 'ระบบตรวจสอบและยืนยันการแต่งกายนิสิต',
+      institution: 'กองกิจการนิสิต มหาวิทยาลัย',
+      term: 'ภาคเรียนที่ 2 ปีการศึกษา 2569',
+      adminPin: 'admin1234',
+      qrTargetUrl: '',
+      defaultRememberProfile: true
+    };
+
+    const BASE_DRESS_RULES = {
+      shirt: 'เสื้อเชิ้ตสีขาวไม่มีลวดลาย แขนสั้นหรือแขนยาว สอดชายเสื้อในกางเกง/กระโปรงเรียบร้อย',
+      buttonPin: 'หญิงติดกระดุมและเข็มตรามหาวิทยาลัยให้ครบถ้วน / ชายติดเข็มตรามหาวิทยาลัยตามระเบียบ',
+      tieBelt: 'เข็มขัดหนังสีดำหัวตรามหาวิทยาลัย / เนกไทสีตามระเบียบมหาวิทยาลัย (สำหรับชุดพิธีการหรือตามคณะกำหนด)',
+      bottom: 'ชาย: กางเกงสแล็คสีดำ/กรมท่าทรงสุภาพ / หญิง: กระโปรงสีดำ/กรมท่าความยาวคลุมเข่าหรือสุภาพ',
+      shoes: 'รองเท้าหนังหุ้มส้นสีดำสุภาพ (หญิงส้นเตี้ยหรือส้นสูงไม่เกินระเบียบ) ถุงเท้าสีดำหรือสีขาวเรียบร้อย',
+      hair: 'ทรงผมสุภาพ สะอาดเรียบร้อย ไม่ทำสีฉูดฉาด ไม่บดบังใบหน้า'
+    };
+
+    const SAMPLE_FACULTY_NAMES = [
+      'คณะวิทยาศาสตร์',
+      'คณะวิศวกรรมศาสตร์',
+      'คณะมนุษยศาสตร์และสังคมศาสตร์',
+      'คณะการบัญชีและการจัดการ',
+      'คณะศึกษาศาสตร์',
+      'คณะสาธารณสุขศาสตร์',
+      'คณะนิติศาสตร์',
+      'คณะการท่องเที่ยวและการโรงแรม',
+      'คณะวิทยาการสารสนเทศ',
+      'คณะศิลปกรรมศาสตร์และวัฒนธรรมศาสตร์',
+      'คณะพยาบาลศาสตร์',
+      'คณะเภสัชศาสตร์',
+      'คณะแพทยศาสตร์',
+      'คณะสัตวแพทยศาสตร์',
+      'คณะสิ่งแวดล้อมและทรัพยากรศาสตร์',
+      'คณะเทคโนโลยี',
+      'คณะสถาปัตยกรรมศาสตร์ ผังเมืองและนฤมิตศิลป์',
+      'วิทยาลัยการเมืองการปกครอง'
+    ];
+
+    function buildDefaultFaculties() {
+      return SAMPLE_FACULTY_NAMES.map((name, idx) => ({
+        id: `fac_${String(idx + 1).padStart(2, '0')}`,
+        name,
+        officialUrl: '',
+        imgMale: '',
+        imgFemale: '',
+        imgCeremony: '',
+        ...BASE_DRESS_RULES
+      }));
+    }
+
+    // ==================== APP STATE ====================
+    const STORAGE_KEYS = {
+      submissions: 'dress_sys_submissions_v1',
+      faculties: 'dress_sys_faculties_v1',
+      settings: 'dress_sys_settings_v1',
+      studentProfile: 'uniform_check_student_profile_v1'
+    };
+
+    let state = {
+      mode: 'student', // 'student' | 'admin'
+      studentTab: 'submit',
+      adminTab: 'dashboard',
+      adminLoggedIn: false,
+      dbConnected: false,
+      useFirestore: false,
+      submissions: [],
+      faculties: buildDefaultFaculties(),
+      settings: { ...DEFAULT_SETTINGS },
+      studentProfile: null,
+      isEditingProfile: false,
+      capturedPhotoBase64: '',
+      capturedPhotoKB: 0,
+      cameraStream: null,
+      cameraFacing: 'environment',
+      charts: { stacked: null, doughnut: null, trend: null },
+      qrInstance: null,
+      editingFacultyId: null
+    };
+
+    // Firebase refs
+    let db = null;
+    let appId = typeof __app_id !== 'undefined' ? __app_id : 'default-dress-app';
+
+    // ==================== INITIALIZATION ====================
+    async function initApp() {
+      // Load local cache first so UI is instantaneous
+      loadLocalFallback();
+      applySettingsToUI();
+      populateFacultyDropdowns();
+      renderStudentProfileUI();
+      renderFacultyGuide();
+      initDefaultQRUrl();
+
+      // Check URL route (?mode=admin or #admin)
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('mode') === 'admin' || window.location.hash === '#admin') {
+        switchAppMode('admin');
+      }
+
+      // Attempt Firebase Firestore connection
+      await connectFirestore();
+    }
+
+    async function connectFirestore() {
+      const badge = document.getElementById('dbStatusBadge');
+      try {
+        if (typeof __firebase_config === 'undefined') {
+          throw new Error('No Firebase config in environment');
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        if (!auth.currentUser) throw new Error('Auth user missing');
+
+        state.useFirestore = true;
+        state.dbConnected = true;
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> เชื่อมต่อฐานข้อมูลออนไลน์`;
+        badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 font-medium border border-emerald-400/30';
+
+        // Real-time listeners (3 collections: submissions, faculties, settings)
+        const subRef = collection(db, 'artifacts', appId, 'public', 'data', 'submissions');
+        onSnapshot(subRef, (snap) => {
+          const list = [];
+          snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+          list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+          state.submissions = list;
+          saveLocal('submissions', list);
+          refreshAllViews();
+        }, (err) => {
+          console.warn('Firestore submissions error:', err);
+        });
+
+        const facRef = collection(db, 'artifacts', appId, 'public', 'data', 'faculties');
+        onSnapshot(facRef, (snap) => {
+          if (snap.empty) {
+            seedDefaultFacultiesToFirestore();
+            return;
+          }
+          const list = [];
+          snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+          list.sort((a, b) => a.name.localeCompare(b.name, 'th'));
+          state.faculties = list;
+          saveLocal('faculties', list);
+          populateFacultyDropdowns();
+          renderStudentProfileUI();
+          renderFacultyGuide();
+          if (state.adminLoggedIn) renderAdminFacultyList();
+        }, (err) => {
+          console.warn('Firestore faculties error:', err);
+        });
+
+        const setRef = collection(db, 'artifacts', appId, 'public', 'data', 'settings');
+        onSnapshot(setRef, (snap) => {
+          snap.forEach(d => {
+            if (d.id === 'global') {
+              state.settings = { ...DEFAULT_SETTINGS, ...d.data() };
+              saveLocal('settings', state.settings);
+              applySettingsToUI();
+            }
+          });
+        }, (err) => {
+          console.warn('Firestore settings error:', err);
+        });
+
+      } catch (err) {
+        console.warn('Using localStorage fallback:', err.message);
+        state.useFirestore = false;
+        state.dbConnected = false;
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> โหมดสำรองในเครื่อง`;
+        badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 font-medium border border-amber-400/30';
+        refreshAllViews();
+      }
+    }
+
+    async function seedDefaultFacultiesToFirestore() {
+      const defaults = buildDefaultFaculties();
+      for (const f of defaults) {
+        try {
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'faculties', f.id), f);
+        } catch (e) { console.warn(e); }
+      }
+    }
+
+    function loadLocalFallback() {
+      try {
+        const s = localStorage.getItem(STORAGE_KEYS.submissions);
+        if (s) state.submissions = JSON.parse(s);
+        const f = localStorage.getItem(STORAGE_KEYS.faculties);
+        if (f) state.faculties = JSON.parse(f);
+        const cfg = localStorage.getItem(STORAGE_KEYS.settings);
+        if (cfg) state.settings = { ...DEFAULT_SETTINGS, ...JSON.parse(cfg) };
+        const prof = localStorage.getItem(STORAGE_KEYS.studentProfile);
+        if (prof) state.studentProfile = JSON.parse(prof);
+      } catch (e) { console.warn(e); }
+    }
+
+    function saveLocal(key, val) {
+      try { localStorage.setItem(STORAGE_KEYS[key], JSON.stringify(val)); } catch (e) {}
+    }
+
+    // ==================== STUDENT PROFILE MEMORY (localStorage) ====================
+    function saveStudentProfileToLocal(profile) {
+      state.studentProfile = profile;
+      saveLocal('studentProfile', profile);
+    }
+
+    function clearStudentProfileLocal() {
+      state.studentProfile = null;
+      state.isEditingProfile = false;
+      try { localStorage.removeItem(STORAGE_KEYS.studentProfile); } catch (e) {}
+    }
+
+    function renderStudentProfileUI() {
+      const card = document.getElementById('savedProfileCard');
+      const formCard = document.getElementById('studentFormCard');
+      const cancelBtn = document.getElementById('btnCancelEditProfile');
+      const saveEditBtn = document.getElementById('btnSaveEditedProfile');
+      const warnEl = document.getElementById('spFacultyWarning');
+      const chkRemember = document.getElementById('chkRememberProfile');
+
+      if (!card || !formCard) return;
+
+      if (chkRemember) {
+        chkRemember.checked = state.settings.defaultRememberProfile !== false;
+      }
+
+      if (state.studentProfile && !state.isEditingProfile) {
+        // Fill hidden inputs so HTML5 form validation & submission still work cleanly
+        document.getElementById('stId').value = state.studentProfile.studentId || '';
+        document.getElementById('stName').value = state.studentProfile.fullName || '';
+        document.getElementById('stMajor').value = state.studentProfile.major || '';
+        document.getElementById('stUniformType').value = state.studentProfile.uniformType || 'ชุดนิสิตปกติชาย';
+
+        // Match faculty by ID first, then by name
+        const matchedFac = state.faculties.find(f =>
+          (state.studentProfile.facultyId && f.id === state.studentProfile.facultyId) ||
+          f.name === state.studentProfile.facultyName
+        );
+        const stFacSel = document.getElementById('stFaculty');
+        if (matchedFac) {
+          stFacSel.value = matchedFac.name;
+          warnEl.classList.add('hidden');
+        } else {
+          stFacSel.value = '';
+          warnEl.classList.remove('hidden');
+        }
+
+        // Update profile card display
+        document.getElementById('spGreeting').textContent = `สวัสดีคุณ ${state.studentProfile.fullName || '-'}`;
+        document.getElementById('spStudentId').textContent = state.studentProfile.studentId || '-';
+        document.getElementById('spFaculty').textContent = matchedFac ? matchedFac.name : `${state.studentProfile.facultyName || 'ไม่ระบุ'} (ต้องเลือกใหม่)`;
+        document.getElementById('spMajor').textContent = state.studentProfile.major || '-';
+        document.getElementById('spUniformType').textContent = state.studentProfile.uniformType || '-';
+
+        card.classList.remove('hidden');
+        formCard.classList.add('hidden');
+        if (cancelBtn) cancelBtn.classList.add('hidden');
+        if (saveEditBtn) saveEditBtn.classList.add('hidden');
+      } else {
+        card.classList.add('hidden');
+        formCard.classList.remove('hidden');
+        if (state.isEditingProfile && state.studentProfile) {
+          if (cancelBtn) cancelBtn.classList.remove('hidden');
+          if (saveEditBtn) saveEditBtn.classList.remove('hidden');
+          document.getElementById('stId').value = state.studentProfile.studentId || '';
+          document.getElementById('stName').value = state.studentProfile.fullName || '';
+          document.getElementById('stMajor').value = state.studentProfile.major || '';
+          document.getElementById('stUniformType').value = state.studentProfile.uniformType || 'ชุดนิสิตปกติชาย';
+          const matchedFac = state.faculties.find(f =>
+            (state.studentProfile.facultyId && f.id === state.studentProfile.facultyId) ||
+            f.name === state.studentProfile.facultyName
+          );
+          document.getElementById('stFaculty').value = matchedFac ? matchedFac.name : '';
+        } else {
+          if (cancelBtn) cancelBtn.classList.add('hidden');
+          if (saveEditBtn) saveEditBtn.classList.add('hidden');
+        }
+      }
+    }
+
+    // เปิดโหมดแก้ไขข้อมูลโปรไฟล์นิสิตที่จำไว้ในเครื่อง
+    window.openEditSavedProfile = function() {
+      state.isEditingProfile = true;
+      renderStudentProfileUI();
+      document.getElementById('stName')?.focus();
+    };
+
+    // ยกเลิกการแก้ไขข้อมูลโปรไฟล์และกลับไปแสดงการ์ดเดิม
+    window.cancelEditSavedProfile = function() {
+      state.isEditingProfile = false;
+      renderStudentProfileUI();
+    };
+
+    // บันทึกข้อมูลโปรไฟล์นิสิตที่แก้ไขไว้ในเครื่อง
+    window.saveEditedStudentProfile = function() {
+      const studentId = document.getElementById('stId').value.trim();
+      const fullName = document.getElementById('stName').value.trim();
+      const facultyName = document.getElementById('stFaculty').value;
+      const major = document.getElementById('stMajor').value.trim();
+      const uniformType = document.getElementById('stUniformType').value;
+
+      if (!studentId || !fullName || !facultyName || !major) {
+        showToast('กรุณากรอกข้อมูลนิสิตและเลือกคณะให้ครบถ้วน', 'error');
+        return;
+      }
+
+      const facObj = state.faculties.find(f => f.name === facultyName);
+      saveStudentProfileToLocal({
+        studentId,
+        fullName,
+        facultyId: facObj ? facObj.id : '',
+        facultyName,
+        major,
+        uniformType
+      });
+      state.isEditingProfile = false;
+      renderStudentProfileUI();
+      showToast('บันทึกข้อมูลส่วนตัวที่แก้ไขแล้ว', 'success');
+    };
+
+    // เปิดหน้าต่างยืนยันเพื่อล้างข้อมูลผู้ใช้ในเครื่อง (ไม่ลบประวัติในฐานข้อมูล)
+    window.confirmSwitchStudentProfile = function() {
+      showConfirmModal(
+        'เปลี่ยนผู้ใช้งาน',
+        'ต้องการล้างข้อมูลส่วนตัวที่จำไว้ในเครื่องนี้เพื่อกรอกให้นิสิตคนอื่นใช่หรือไม่? (ประวัติการส่งเดิมในฐานข้อมูลจะไม่ถูกลบ)',
+        () => {
+          clearStudentProfileLocal();
+          document.getElementById('stId').value = '';
+          document.getElementById('stName').value = '';
+          document.getElementById('stFaculty').value = '';
+          document.getElementById('stMajor').value = '';
+          document.getElementById('stUniformType').value = 'ชุดนิสิตปกติชาย';
+          window.retakePhoto();
+          document.getElementById('submissionReceipt').classList.add('hidden');
+          document.getElementById('dressSubmitForm').classList.remove('hidden');
+          renderStudentProfileUI();
+          showToast('ล้างข้อมูลผู้ใช้ในเครื่องเรียบร้อย พร้อมลงทะเบียนคนใหม่', 'info');
+        }
+      );
+    };
+
+    // ล้างช่องค้นหาในแท็บตรวจสอบสถานะ
+    window.clearStatusSearch = function() {
+      const inp = document.getElementById('statusSearchInput');
+      if (inp) {
+        inp.value = '';
+        inp.focus();
+      }
+      document.getElementById('statusSearchResults').innerHTML = `
+        <div class="text-center py-12 bg-white rounded-2xl border border-dashed border-slate-300 text-slate-400">
+          <i class="fa-regular fa-id-badge text-4xl mb-2"></i>
+          <p class="text-sm">กรอกรหัสนิสิตด้านบนเพื่อดูประวัติการส่ง</p>
+        </div>
+      `;
+    };
+
+    // ==================== NAVIGATION & ADMIN AUTH ====================
+    function switchAppMode(mode) {
+      state.mode = mode === 'admin' ? 'admin' : 'student';
+      const studentPortal = document.getElementById('studentPortal');
+      const adminPortal = document.getElementById('adminPortal');
+      const btnStudent = document.getElementById('btnModeStudent');
+      const btnAdmin = document.getElementById('btnModeAdmin');
+
+      if (state.mode === 'admin') {
+        stopCamera();
+        studentPortal?.classList.add('hidden');
+        adminPortal?.classList.remove('hidden');
+        if (btnStudent) btnStudent.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-200 hover:text-white hover:bg-white/10 transition flex items-center gap-1.5';
+        if (btnAdmin) btnAdmin.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-gold-500 text-navy-950 shadow-sm transition flex items-center gap-1.5';
+
+        if (state.adminLoggedIn) {
+          document.getElementById('adminLoginView')?.classList.add('hidden');
+          document.getElementById('adminWorkspace')?.classList.remove('hidden');
+          switchAdminTab(state.adminTab || 'dashboard');
+          refreshAllViews();
+        } else {
+          document.getElementById('adminLoginView')?.classList.remove('hidden');
+          document.getElementById('adminWorkspace')?.classList.add('hidden');
+        }
+      } else {
+        adminPortal?.classList.add('hidden');
+        studentPortal?.classList.remove('hidden');
+        if (btnStudent) btnStudent.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-gold-500 text-navy-950 shadow-sm transition flex items-center gap-1.5';
+        if (btnAdmin) btnAdmin.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-200 hover:text-white hover:bg-white/10 transition flex items-center gap-1.5';
+        if (state.studentTab === 'submit') renderStudentProfileUI();
+        if (state.studentTab === 'guide') renderFacultyGuide();
+      }
+    }
+    window.switchAppMode = switchAppMode;
+
+    function switchAdminTab(tab) {
+      state.adminTab = tab;
+      document.querySelectorAll('.admin-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`adminPanel-${tab}`)?.classList.remove('hidden');
+
+      document.querySelectorAll('.admin-tab-btn').forEach(btn => {
+        btn.className = 'admin-tab-btn px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition text-slate-600 hover:bg-slate-100';
+      });
+      const activeBtn = document.getElementById(`adTab-${tab}`);
+      if (activeBtn) {
+        activeBtn.className = 'admin-tab-btn px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition bg-navy-800 text-white shadow-sm';
+      }
+
+      if (tab === 'dashboard') renderDashboard();
+      if (tab === 'queue') renderQueueTable();
+      if (tab === 'qr') {
+        const inp = document.getElementById('qrTargetUrlInput');
+        if (inp && !inp.value.trim()) initDefaultQRUrl();
+        else generateUnifiedQR();
+      }
+      if (tab === 'faculties') renderAdminFacultyList();
+      if (tab === 'settings') populateSettingsForm();
+    }
+    window.switchAdminTab = switchAdminTab;
+
+    window.handleAdminLogin = function(e) {
+      e.preventDefault();
+      const input = document.getElementById('adminPinInput');
+      const pin = (input?.value || '').trim();
+      const expectedPin = String(state.settings.adminPin || 'admin1234').trim();
+
+      if (pin === expectedPin) {
+        state.adminLoggedIn = true;
+        if (input) input.value = '';
+        document.getElementById('adminLoginView')?.classList.add('hidden');
+        document.getElementById('adminWorkspace')?.classList.remove('hidden');
+        switchAdminTab(state.adminTab || 'dashboard');
+        refreshAllViews();
+        showToast('เข้าสู่ระบบผู้ดูแลระบบเรียบร้อย', 'success');
+      } else {
+        showToast('รหัสผ่านผู้ดูแลระบบไม่ถูกต้อง กรุณาลองใหม่', 'error');
+        if (input) {
+          input.value = '';
+          input.focus();
+        }
+      }
+    };
+
+    window.toggleAppMode = function() {
+      switchAppMode(state.mode === 'student' ? 'admin' : 'student');
+    };
+
+    window.openUnifiedQRShortcut = function() {
+      switchAppMode('admin');
+      if (state.adminLoggedIn) {
+        switchAdminTab('qr');
+      } else {
+        showToast('กรุณาเข้าสู่ระบบผู้ดูแลระบบเพื่อเปิดหน้า QR Code รวมทุกคณะ', 'info');
+      }
+    };
+
+    window.switchStudentTab = function(tab) {
+      state.studentTab = tab;
+      document.querySelectorAll('.student-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`studentPanel-${tab}`).classList.remove('hidden');
+
+      document.querySelectorAll('.student-tab-btn').forEach(btn => {
+        btn.className = 'student-tab-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-center gap-2 transition text-slate-600 hover:bg-slate-100';
+      });
+      document.getElementById(`stTab-${tab}`).className = 'student-tab-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition bg-navy-800 text-white shadow-sm';
+
+      if (tab !== 'submit') stopCamera();
+      if (tab === 'guide') renderFacultyGuide();
+      if (tab === 'status' && state.studentProfile?.studentId) {
+        const inp = document.getElementById('statusSearchInput');
+        if (inp && !inp.value.trim()) {
+          inp.value = state.studentProfile.studentId;
+        }
+        searchMyStatus();
+      }
+    };
+
+    window.logoutAdmin = function() {
+      state.adminLoggedIn = false;
+      switchAppMode('student');
+      showToast('ออกจากระบบผู้ดูแลระบบแล้ว', 'info');
+    };
+
+    // ==================== CAMERA & IMAGE COMPRESSION ====================
+    window.startCamera = async function() {
+      try {
+        stopCamera();
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: state.cameraFacing, width: { ideal: 1080 }, height: { ideal: 1440 } },
+          audio: false
+        });
+        state.cameraStream = stream;
+        const video = document.getElementById('cameraVideo');
+        video.srcObject = stream;
+        video.classList.remove('hidden');
+        document.getElementById('cameraGuide').classList.remove('hidden');
+        document.getElementById('cameraIdleBox').classList.add('hidden');
+        document.getElementById('photoPreview').classList.add('hidden');
+
+        document.getElementById('btnOpenCamera').classList.add('hidden');
+        document.getElementById('btnCapturePhoto').classList.remove('hidden');
+        document.getElementById('btnSwitchCam').classList.remove('hidden');
+        document.getElementById('btnRetakePhoto').classList.add('hidden');
+      } catch (err) {
+        showToast('ไม่สามารถเปิดกล้องได้ กรุณาอนุญาตสิทธิ์กล้องหรือใช้ปุ่มอัปโหลดรูป', 'error');
+      }
+    };
+
+    window.switchCameraFacing = function() {
+      state.cameraFacing = state.cameraFacing === 'environment' ? 'user' : 'environment';
+      startCamera();
+    };
+
+    function stopCamera() {
+      if (state.cameraStream) {
+        state.cameraStream.getTracks().forEach(t => t.stop());
+        state.cameraStream = null;
+      }
+      const video = document.getElementById('cameraVideo');
+      if (video) {
+        video.srcObject = null;
+        video.classList.add('hidden');
+      }
+      document.getElementById('cameraGuide')?.classList.add('hidden');
+      document.getElementById('btnCapturePhoto')?.classList.add('hidden');
+      document.getElementById('btnSwitchCam')?.classList.add('hidden');
+      document.getElementById('btnOpenCamera')?.classList.remove('hidden');
+    }
+
+    window.captureFromCamera = function() {
+      const video = document.getElementById('cameraVideo');
+      if (!video.videoWidth) return;
+      const canvas = document.createElement('canvas');
+      const maxW = 720;
+      const scale = Math.min(1, maxW / video.videoWidth);
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+      setCapturedPhoto(dataUrl);
+      stopCamera();
+    };
+
+    window.handleFileUpload = function(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const maxW = 720;
+          const scale = Math.min(1, maxW / img.width);
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+          setCapturedPhoto(dataUrl);
+          stopCamera();
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    function setCapturedPhoto(base64) {
+      state.capturedPhotoBase64 = base64;
+      const approxKB = Math.round((base64.length * 3) / 4 / 1024);
+      state.capturedPhotoKB = approxKB;
+
+      const preview = document.getElementById('photoPreview');
+      preview.src = base64;
+      preview.classList.remove('hidden');
+      document.getElementById('cameraIdleBox').classList.add('hidden');
+      document.getElementById('btnRetakePhoto').classList.remove('hidden');
+
+      const badge = document.getElementById('photoSizeBadge');
+      badge.textContent = `แนบรูปแล้ว (~${approxKB} KB)`;
+      badge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+    }
+
+    window.retakePhoto = function() {
+      state.capturedPhotoBase64 = '';
+      document.getElementById('photoPreview').classList.add('hidden');
+      document.getElementById('cameraIdleBox').classList.remove('hidden');
+      document.getElementById('btnRetakePhoto').classList.add('hidden');
+      document.getElementById('filePhotoInput').value = '';
+      const badge = document.getElementById('photoSizeBadge');
+      badge.textContent = 'ยังไม่แนบรูป';
+      badge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600';
+    };
+
+    // ==================== STUDENT SUBMISSION ====================
+    window.handleStudentSubmit = async function(e) {
+      e.preventDefault();
+      const facultyName = document.getElementById('stFaculty').value;
+      if (!facultyName) {
+        showToast('กรุณาเลือกคณะให้ถูกต้องก่อนส่งข้อมูล', 'error');
+        if (state.studentProfile) openEditSavedProfile();
+        return;
+      }
+      if (!state.capturedPhotoBase64) {
+        showToast('กรุณาถ่ายรูปหรืออัปโหลดรูปการแต่งกายก่อนส่งข้อมูล', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btnSubmitDress');
+      btn.disabled = true;
+      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> กำลังบันทึกข้อมูล...`;
+
+      const now = new Date();
+      const refId = `DC-${now.getFullYear().toString().slice(-2)}${String(now.getMonth()+1).padStart(2,'0')}-${Math.random().toString(36).substring(2,6).toUpperCase()}`;
+
+      const studentId = document.getElementById('stId').value.trim();
+      const fullName = document.getElementById('stName').value.trim();
+      const majorYear = document.getElementById('stMajor').value.trim();
+      const uniformType = document.getElementById('stUniformType').value;
+
+      const payload = {
+        refId,
+        studentId,
+        fullName,
+        faculty: facultyName,
+        majorYear,
+        uniformType,
+        photo: state.capturedPhotoBase64,
+        checklist: {
+          shirt: document.getElementById('chkShirt').checked,
+          beltTie: document.getElementById('chkBeltTie').checked,
+          bottom: document.getElementById('chkBottom').checked,
+          shoes: document.getElementById('chkShoes').checked,
+          hair: document.getElementById('chkHair').checked
+        },
+        status: 'รอตรวจสอบ',
+        note: '',
+        createdAt: now.toISOString(),
+        dateStr: now.toISOString().split('T')[0],
+        isSample: false
+      };
+
+      try {
+        if (state.useFirestore && db) {
+          await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'submissions'), payload);
+        } else {
+          payload.id = 'loc_' + Date.now();
+          state.submissions.unshift(payload);
+          saveLocal('submissions', state.submissions);
+          refreshAllViews();
+        }
+
+        // Save student profile in localStorage if checkbox is checked or already using saved profile
+        const shouldRemember = document.getElementById('chkRememberProfile')?.checked;
+        if (shouldRemember || (state.studentProfile && !state.isEditingProfile)) {
+          const facObj = state.faculties.find(f => f.name === facultyName);
+          saveStudentProfileToLocal({
+            studentId,
+            fullName,
+            facultyId: facObj ? facObj.id : '',
+            facultyName,
+            major: majorYear,
+            uniformType
+          });
+        }
+        state.isEditingProfile = false;
+
+        // Show receipt
+        document.getElementById('receiptRefId').textContent = refId;
+        document.getElementById('receiptTime').textContent = formatThaiDateTime(payload.createdAt);
+        document.getElementById('receiptStudentId').textContent = payload.studentId;
+        document.getElementById('receiptFaculty').textContent = payload.faculty;
+        document.getElementById('receiptPhoto').src = payload.photo;
+        document.getElementById('submissionReceipt').classList.remove('hidden');
+        document.getElementById('dressSubmitForm').classList.add('hidden');
+        showToast('ส่งข้อมูลและรูปภาพยืนยันเรียบร้อยแล้ว', 'success');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (err) {
+        console.error(err);
+        showToast('เกิดข้อผิดพลาดในการบันทึกข้อมูล', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i class="fa-solid fa-paper-plane text-gold-400"></i> ส่งข้อมูลและรูปยืนยันการแต่งกาย`;
+      }
+    };
+
+    window.resetSubmissionForm = function() {
+      // Clear only the photo, keep saved student profile so next submission is instant
+      retakePhoto();
+      state.isEditingProfile = false;
+      renderStudentProfileUI();
+      document.getElementById('submissionReceipt').classList.add('hidden');
+      document.getElementById('dressSubmitForm').classList.remove('hidden');
+    };
+
+    window.goToMyStatusFromReceipt = function() {
+      const sid = document.getElementById('receiptStudentId').textContent;
+      switchStudentTab('status');
+      document.getElementById('statusSearchInput').value = sid;
+      searchMyStatus();
+    };
+
+    // ==================== STUDENT FACULTY GUIDE (REAL PHOTO FRAMES) ====================
+    function populateFacultyDropdowns() {
+      const opts = state.faculties.map(f => `<option value="${escapeHtml(f.name)}">${escapeHtml(f.name)}</option>`).join('');
+      const stSel = document.getElementById('stFaculty');
+      if (stSel) {
+        const cur = stSel.value;
+        stSel.innerHTML = `<option value="">-- กรุณาเลือกคณะ --</option>` + opts;
+        if (cur) stSel.value = cur;
+      }
+
+      const gSel = document.getElementById('guideFacultyFilter');
+      if (gSel) {
+        const cur = gSel.value;
+        gSel.innerHTML = `<option value="all">ทุกคณะ (${state.faculties.length} คณะ)</option>` + opts;
+        if (cur) gSel.value = cur;
+      }
+
+      const qSel = document.getElementById('qFaculty');
+      if (qSel) {
+        const cur = qSel.value;
+        qSel.innerHTML = `<option value="all">ทุกคณะ</option>` + opts;
+        if (cur) qSel.value = cur;
+      }
+    }
+
+    window.renderFacultyGuide = function() {
+      const facFilter = document.getElementById('guideFacultyFilter').value || 'all';
+      const typeFilter = document.getElementById('guideTypeFilter').value || 'all';
+      const container = document.getElementById('facultyGuideContent');
+
+      const filtered = facFilter === 'all' ? state.faculties : state.faculties.filter(f => f.name === facFilter);
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center text-slate-400">ไม่พบข้อมูลคณะ</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(f => {
+        const cards = [];
+        if (typeFilter === 'all' || typeFilter === 'male') cards.push(buildFormalPhotoCard('ชุดนิสิตปกติชาย', f.imgMale));
+        if (typeFilter === 'all' || typeFilter === 'female') cards.push(buildFormalPhotoCard('ชุดนิสิตปกติหญิง', f.imgFemale));
+        if (typeFilter === 'all' || typeFilter === 'ceremony') cards.push(buildFormalPhotoCard('ชุดพิธีการ', f.imgCeremony));
+
+        const websiteBtn = f.officialUrl
+          ? `<a href="${escapeHtml(f.officialUrl)}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-navy-800 text-white hover:bg-navy-900 transition inline-flex items-center gap-1.5"><i class="fa-solid fa-up-right-from-square"></i> ดูระเบียบจากเว็บไซต์คณะ</a>`
+          : `<span class="text-[11px] text-slate-400 italic">ยังไม่ได้แนบลิงก์เว็บไซต์คณะ</span>`;
+
+        return `
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="px-5 py-4 bg-gradient-to-r from-navy-900 to-navy-800 text-white flex flex-wrap items-center justify-between gap-2 border-b-2 border-gold-500">
+              <h3 class="font-bold text-base flex items-center gap-2">
+                <i class="fa-solid fa-building-columns text-gold-400"></i> ${escapeHtml(f.name)}
+              </h3>
+              ${websiteBtn}
+            </div>
+            <div class="p-5 space-y-5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                ${cards.join('')}
+              </div>
+              <div class="overflow-x-auto rounded-xl border border-slate-200">
+                <table class="w-full text-xs sm:text-sm text-left">
+                  <tbody class="divide-y divide-slate-100">
+                    <tr><th class="py-2.5 px-4 bg-slate-50 text-navy-900 w-44">เสื้อ</th><td class="py-2.5 px-4 text-slate-700">${escapeHtml(f.shirt || '-')}</td></tr>
+                    <tr><th class="py-2.5 px-4 bg-slate-50 text-navy-900">กระดุม / เข็มตราฯ</th><td class="py-2.5 px-4 text-slate-700">${escapeHtml(f.buttonPin || '-')}</td></tr>
+                    <tr><th class="py-2.5 px-4 bg-slate-50 text-navy-900">เนกไท / เข็มขัด</th><td class="py-2.5 px-4 text-slate-700">${escapeHtml(f.tieBelt || '-')}</td></tr>
+                    <tr><th class="py-2.5 px-4 bg-slate-50 text-navy-900">กางเกง / กระโปรง</th><td class="py-2.5 px-4 text-slate-700">${escapeHtml(f.bottom || '-')}</td></tr>
+                    <tr><th class="py-2.5 px-4 bg-slate-50 text-navy-900">รองเท้า / ถุงเท้า</th><td class="py-2.5 px-4 text-slate-700">${escapeHtml(f.shoes || '-')}</td></tr>
+                    <tr><th class="py-2.5 px-4 bg-slate-50 text-navy-900">ทรงผม</th><td class="py-2.5 px-4 text-slate-700">${escapeHtml(f.hair || '-')}</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    };
+
+    function buildFormalPhotoCard(label, url) {
+      if (url && url.trim() !== '') {
+        return `
+          <div class="formal-frame rounded-xl overflow-hidden flex flex-col">
+            <div class="px-3 py-2 bg-slate-100 border-b border-slate-200 text-xs font-bold text-navy-900 text-center">${escapeHtml(label)}</div>
+            <div class="h-56 bg-white flex items-center justify-center p-2">
+              <img src="${escapeHtml(url)}" alt="${escapeHtml(label)}" class="max-h-full max-w-full object-contain rounded" onerror="this.parentElement.innerHTML='<div class=\\'text-center p-4 text-xs text-slate-400\\'><i class=\\'fa-regular fa-image text-2xl mb-1 block\\'></i>ไม่สามารถโหลดภาพจาก URL นี้ได้</div>';" />
+            </div>
+          </div>
+        `;
+      }
+      return `
+        <div class="formal-frame rounded-xl overflow-hidden flex flex-col">
+          <div class="px-3 py-2 bg-slate-100 border-b border-slate-200 text-xs font-bold text-navy-900 text-center">${escapeHtml(label)}</div>
+          <div class="h-56 bg-slate-50 flex flex-col items-center justify-center p-5 text-center border-2 border-dashed border-slate-200 m-2 rounded-lg">
+            <i class="fa-regular fa-image text-3xl text-slate-300 mb-2"></i>
+            <p class="text-xs font-medium text-slate-500 leading-relaxed">ยังไม่ได้อัปโหลดรูปจริงจากเว็บไซต์คณะ</p>
+            <p class="text-[11px] text-slate-400 mt-1">สามารถอัปโหลดได้ในระบบหลังบ้าน</p>
+          </div>
+        </div>
+      `;
+    }
+
+    // ==================== STUDENT STATUS SEARCH ====================
+    window.searchMyStatus = function() {
+      const q = document.getElementById('statusSearchInput').value.trim();
+      const box = document.getElementById('statusSearchResults');
+      if (!q) {
+        showToast('กรุณากรอกรหัสนิสิต', 'info');
+        return;
+      }
+      const hits = state.submissions.filter(s => (s.studentId || '').includes(q));
+      if (hits.length === 0) {
+        box.innerHTML = `<div class="bg-white rounded-2xl p-10 text-center text-slate-500 border border-slate-200"><i class="fa-solid fa-folder-open text-3xl mb-2 text-slate-300"></i><p class="text-sm">ไม่พบประวัติการส่งสำหรับรหัสนิสิต <strong>${escapeHtml(q)}</strong></p></div>`;
+        return;
+      }
+      box.innerHTML = hits.map(s => `
+        <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-col sm:flex-row gap-4">
+          <img src="${s.photo || ''}" alt="รูปยืนยัน" class="w-full sm:w-28 h-40 sm:h-32 object-cover rounded-xl border border-slate-200 bg-slate-100 shrink-0" />
+          <div class="flex-1 space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="font-bold text-navy-900">${escapeHtml(s.fullName)} (${escapeHtml(s.studentId)})</div>
+              ${renderStatusBadge(s.status)}
+            </div>
+            <div class="text-xs text-slate-600">${escapeHtml(s.faculty)} • ${escapeHtml(s.uniformType)}</div>
+            <div class="text-xs text-slate-400">ส่งเมื่อ: ${formatThaiDateTime(s.createdAt)} • อ้างอิง: <span class="font-mono">${escapeHtml(s.refId || s.id)}</span></div>
+            ${s.note ? `<div class="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900"><strong>หมายเหตุจากเจ้าหน้าที่:</strong> ${escapeHtml(s.note)}</div>` : ''}
+          </div>
+        </div>
+      `).join('');
+    };
+
+    // ==================== ADMIN DASHBOARD & CHARTS ====================
+    function refreshAllViews() {
+      const pendingCount = state.submissions.filter(s => s.status === 'รอตรวจสอบ').length;
+      const pBadge = document.getElementById('pendingBadge');
+      if (pBadge) {
+        pBadge.textContent = pendingCount;
+        pBadge.classList.toggle('hidden', pendingCount === 0);
+      }
+      if (state.adminLoggedIn) {
+        if (state.adminTab === 'dashboard') renderDashboard();
+        if (state.adminTab === 'queue') renderQueueTable();
+      }
+    }
+
+    function renderDashboard() {
+      const subs = state.submissions;
+      const total = subs.length;
+      const approved = subs.filter(s => s.status === 'ผ่าน (ถูกระเบียบ)').length;
+      const pending = subs.filter(s => s.status === 'รอตรวจสอบ').length;
+      const rejected = subs.filter(s => s.status === 'ต้องแก้ไข').length;
+      const reviewed = approved + rejected;
+      const rate = reviewed > 0 ? Math.round((approved / reviewed) * 100) : 0;
+
+      document.getElementById('kpiTotal').textContent = total;
+      document.getElementById('kpiApproved').textContent = approved;
+      document.getElementById('kpiPending').textContent = pending;
+      document.getElementById('kpiRejected').textContent = rejected;
+      document.getElementById('kpiRate').textContent = `${rate}%`;
+
+      // Aggregate by faculty
+      const facMap = {};
+      subs.forEach(s => {
+        if (!facMap[s.faculty]) facMap[s.faculty] = { name: s.faculty, total: 0, approved: 0, pending: 0, rejected: 0 };
+        facMap[s.faculty].total++;
+        if (s.status === 'ผ่าน (ถูกระเบียบ)') facMap[s.faculty].approved++;
+        else if (s.status === 'ต้องแก้ไข') facMap[s.faculty].rejected++;
+        else facMap[s.faculty].pending++;
+      });
+      const facRows = Object.values(facMap).sort((a, b) => b.total - a.total);
+
+      // Render Summary Table
+      const tbody = document.getElementById('facultySummaryTableBody');
+      if (facRows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400 text-sm">ยังไม่มีข้อมูลการส่ง กดปุ่ม "เพิ่มข้อมูลตัวอย่าง 12 รายการ" เพื่อทดสอบกราฟได้</td></tr>`;
+      } else {
+        tbody.innerHTML = facRows.map(r => {
+          const rev = r.approved + r.rejected;
+          const pct = rev > 0 ? Math.round((r.approved / rev) * 100) : 0;
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="py-3 px-4 font-medium text-navy-900">${escapeHtml(r.name)}</td>
+              <td class="py-3 px-3 text-center font-semibold">${r.total}</td>
+              <td class="py-3 px-3 text-center text-emerald-700 font-semibold">${r.approved}</td>
+              <td class="py-3 px-3 text-center text-amber-600 font-semibold">${r.pending}</td>
+              <td class="py-3 px-3 text-center text-rose-600 font-semibold">${r.rejected}</td>
+              <td class="py-3 px-4 text-right font-bold text-navy-800">${pct}%</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      renderCharts(facRows, { approved, pending, rejected }, subs);
+    }
+
+    function renderCharts(facRows, statusCounts, subs) {
+      // 1. Stacked Bar Chart by Faculty
+      const ctxBar = document.getElementById('chartFacultyStacked');
+      if (state.charts.stacked) state.charts.stacked.destroy();
+      const topFacs = facRows.slice(0, 8);
+      state.charts.stacked = new Chart(ctxBar, {
+        type: 'bar',
+        data: {
+          labels: topFacs.map(f => f.name.replace('คณะ', '').replace('วิทยาลัย', '')),
+          datasets: [
+            { label: 'ผ่าน (ถูกระเบียบ)', data: topFacs.map(f => f.approved), backgroundColor: '#10b981', borderRadius: 4 },
+            { label: 'รอตรวจสอบ', data: topFacs.map(f => f.pending), backgroundColor: '#f59e0b', borderRadius: 4 },
+            { label: 'ต้องแก้ไข', data: topFacs.map(f => f.rejected), backgroundColor: '#ef4444', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1 } } },
+          plugins: { legend: { position: 'bottom', labels: { font: { family: 'Prompt' } } } }
+        }
+      });
+
+      // 2. Doughnut Chart
+      const ctxPie = document.getElementById('chartStatusDoughnut');
+      if (state.charts.doughnut) state.charts.doughnut.destroy();
+      state.charts.doughnut = new Chart(ctxPie, {
+        type: 'doughnut',
+        data: {
+          labels: ['ผ่าน (ถูกระเบียบ)', 'รอตรวจสอบ', 'ต้องแก้ไข'],
+          datasets: [{
+            data: [statusCounts.approved, statusCounts.pending, statusCounts.rejected],
+            backgroundColor: ['#10b981', '#f59e0b', '#ef4444'],
+            borderWidth: 2,
+            borderColor: '#ffffff'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '62%',
+          plugins: { legend: { position: 'bottom', labels: { font: { family: 'Prompt' } } } }
+        }
+      });
+
+      // 3. Daily Trend (Last 7 days)
+      const days = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        days.push(d.toISOString().split('T')[0]);
+      }
+      const counts = days.map(d => subs.filter(s => (s.dateStr || (s.createdAt || '').split('T')[0]) === d).length);
+      const ctxTrend = document.getElementById('chartDailyTrend');
+      if (state.charts.trend) state.charts.trend.destroy();
+      state.charts.trend = new Chart(ctxTrend, {
+        type: 'line',
+        data: {
+          labels: days.map(d => d.slice(5)),
+          datasets: [{
+            label: 'จำนวนการส่งรายวัน',
+            data: counts,
+            borderColor: '#1b365d',
+            backgroundColor: 'rgba(217, 155, 14, 0.18)',
+            fill: true,
+            tension: 0.35,
+            pointBackgroundColor: '#d99b0e',
+            pointRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } },
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+
+    // ==================== ADMIN QUEUE & LIGHTBOX ====================
+    window.renderQueueTable = function() {
+      const q = (document.getElementById('qSearch').value || '').trim().toLowerCase();
+      const fac = document.getElementById('qFaculty').value || 'all';
+      const st = document.getElementById('qStatus').value || 'all';
+      const dt = document.getElementById('qDate').value || '';
+
+      const filtered = state.submissions.filter(s => {
+        if (q && !(s.studentId || '').toLowerCase().includes(q) && !(s.fullName || '').toLowerCase().includes(q)) return false;
+        if (fac !== 'all' && s.faculty !== fac) return false;
+        if (st !== 'all' && s.status !== st) return false;
+        if (dt && (s.dateStr || (s.createdAt || '').split('T')[0]) !== dt) return false;
+        return true;
+      });
+
+      const tbody = document.getElementById('queueTableBody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400 text-sm">ไม่พบรายการที่ตรงกับเงื่อนไข</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(s => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="py-3 px-4">
+            <img src="${s.photo || ''}" onclick="openInspectModal('${s.id}')" class="w-12 h-14 object-cover rounded-lg border border-slate-200 cursor-pointer hover:ring-2 hover:ring-gold-500 transition bg-slate-100" alt="รูปนิสิต" />
+          </td>
+          <td class="py-3 px-3">
+            <div class="font-bold text-navy-900">${escapeHtml(s.fullName)}</div>
+            <div class="text-xs text-slate-500 font-mono">${escapeHtml(s.studentId)}</div>
+          </td>
+          <td class="py-3 px-3">
+            <div class="text-xs font-medium text-slate-800">${escapeHtml(s.faculty)}</div>
+            <div class="text-[11px] text-slate-500">${escapeHtml(s.uniformType)}</div>
+          </td>
+          <td class="py-3 px-3 text-xs text-slate-500 whitespace-nowrap">${formatThaiDateTime(s.createdAt)}</td>
+          <td class="py-3 px-3">
+            ${renderStatusBadge(s.status)}
+            ${s.note ? `<div class="text-[10px] text-slate-500 mt-1 max-w-[160px] truncate" title="${escapeHtml(s.note)}">${escapeHtml(s.note)}</div>` : ''}
+          </td>
+          <td class="py-3 px-4 text-right no-print whitespace-nowrap">
+            <button onclick="openInspectModal('${s.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-navy-800 text-white hover:bg-navy-900 transition">
+              <i class="fa-solid fa-eye mr-1"></i> ตรวจสอบ
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    };
+
+    window.openInspectModal = function(id) {
+      const s = state.submissions.find(x => x.id === id);
+      if (!s) return;
+      document.getElementById('lightboxTitle').textContent = `ตรวจสอบ: ${s.fullName} (${s.studentId})`;
+      const chk = s.checklist || {};
+      const chkLine = (ok, text) => `<div class="flex items-center gap-2 text-xs ${ok ? 'text-emerald-700' : 'text-slate-400'}"><i class="fa-solid ${ok ? 'fa-square-check' : 'fa-square'}"></i> ${text}</div>`;
+
+      document.getElementById('lightboxBody').innerHTML = `
+        <div class="bg-navy-950 rounded-xl flex items-center justify-center p-2 max-h-[65vh]">
+          <img src="${s.photo || ''}" class="max-h-[60vh] max-w-full object-contain rounded-lg" />
+        </div>
+        <div class="space-y-4">
+          <div class="space-y-1 text-sm">
+            <div><span class="text-slate-500">รหัสนิสิต:</span> <strong class="font-mono">${escapeHtml(s.studentId)}</strong></div>
+            <div><span class="text-slate-500">ชื่อ-นามสกุล:</span> <strong>${escapeHtml(s.fullName)}</strong></div>
+            <div><span class="text-slate-500">คณะ:</span> <strong>${escapeHtml(s.faculty)}</strong></div>
+            <div><span class="text-slate-500">สาขา/ชั้นปี:</span> ${escapeHtml(s.majorYear || '-')}</div>
+            <div><span class="text-slate-500">ประเภทเครื่องแบบ:</span> ${escapeHtml(s.uniformType)}</div>
+            <div><span class="text-slate-500">สถานะปัจจุบัน:</span> ${renderStatusBadge(s.status)}</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <div class="text-xs font-bold text-navy-900 mb-1">รายการที่นิสิตตรวจสอบตนเอง</div>
+            ${chkLine(chk.shirt, 'เสื้อ กระดุม เข็มกลัดถูกระเบียบ')}
+            ${chkLine(chk.beltTie, 'เข็มขัด/ไทถูกระเบียบ')}
+            ${chkLine(chk.bottom, 'กางเกง/กระโปรงถูกระเบียบ')}
+            ${chkLine(chk.shoes, 'รองเท้า/ถุงเท้าถูกระเบียบ')}
+            ${chkLine(chk.hair, 'ทรงผมเรียบร้อย')}
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">หมายเหตุถึงนิสิต (กรณีแจ้งแก้ไข)</label>
+            <textarea id="inspectNoteInput" rows="2" placeholder="เช่น รองเท้าไม่ถูกระเบียบ, กรุณาถ่ายให้เห็นเข็มขัด" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-navy-700">${escapeHtml(s.note || '')}</textarea>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button onclick="updateSubmissionStatus('${s.id}', 'ผ่าน (ถูกระเบียบ)')" class="py-2.5 rounded-xl text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-check"></i> อนุมัติ (ถูกระเบียบ)
+            </button>
+            <button onclick="updateSubmissionStatus('${s.id}', 'ต้องแก้ไข')" class="py-2.5 rounded-xl text-sm font-bold bg-rose-600 text-white hover:bg-rose-700 transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-xmark"></i> แจ้งแก้ไข (ไม่ผ่าน)
+            </button>
+          </div>
+        </div>
+      `;
+      const m = document.getElementById('lightboxModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    };
+
+    window.closeLightbox = function() {
+      const m = document.getElementById('lightboxModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    };
+
+    window.updateSubmissionStatus = async function(id, status) {
+      const note = document.getElementById('inspectNoteInput')?.value.trim() || '';
+      try {
+        if (state.useFirestore && db && !id.startsWith('loc_')) {
+          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'submissions', id), { status, note });
+        } else {
+          const item = state.submissions.find(x => x.id === id);
+          if (item) {
+            item.status = status;
+            item.note = note;
+            saveLocal('submissions', state.submissions);
+          }
+          refreshAllViews();
+        }
+        closeLightbox();
+        showToast(`อัปเดตสถานะเป็น "${status}" เรียบร้อย`, 'success');
+      } catch (err) {
+        showToast('ไม่สามารถอัปเดตสถานะได้', 'error');
+      }
+    };
+
+    // ==================== SEED SAMPLE DATA & CLEAR ====================
+    window.seedSampleSubmissions = async function() {
+      const sampleNames = ['นายกิตติพงษ์ วัฒนา', 'นางสาวศศิธร ศรีสุข', 'นายธนากร บุญมี', 'นางสาวปณิดา พรมมา', 'นายณัฐพล จันทร์เพ็ญ', 'นางสาวพิมพ์ชนก แก้วใส'];
+      const statuses = ['ผ่าน (ถูกระเบียบ)', 'ผ่าน (ถูกระเบียบ)', 'รอตรวจสอบ', 'ต้องแก้ไข'];
+      const notes = ['', '', '', 'กรุณาถ่ายรูปให้เห็นเข็มขัดและรองเท้าชัดเจน'];
+
+      // Create clean formal SVG placeholder photo data URL (NOT cartoon)
+      const makeFormalPlaceholder = (label) => {
+        const c = document.createElement('canvas');
+        c.width = 400; c.height = 500;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(0, 0, 400, 500);
+        ctx.fillStyle = '#0f2342';
+        ctx.fillRect(0, 0, 400, 64);
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = 'bold 20px Prompt, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('ภาพตัวอย่างสำหรับทดสอบระบบ', 200, 40);
+        ctx.fillStyle = '#475569';
+        ctx.font = '18px Prompt, sans-serif';
+        ctx.fillText(label, 200, 250);
+        ctx.font = '14px Prompt, sans-serif';
+        ctx.fillText('(ข้อมูลจำลองเพื่อทดสอบแดชบอร์ด)', 200, 285);
+        return c.toDataURL('image/jpeg', 0.65);
+      };
+
+      const promises = [];
+      for (let i = 0; i < 12; i++) {
+        const fac = state.faculties[i % state.faculties.length].name;
+        const stIdx = i % statuses.length;
+        const d = new Date();
+        d.setDate(d.getDate() - (i % 6));
+        const item = {
+          refId: `TEST-${100 + i}`,
+          studentId: `660101${String(1000 + i)}`,
+          fullName: sampleNames[i % sampleNames.length],
+          faculty: fac,
+          majorYear: 'ปี 2',
+          uniformType: i % 2 === 0 ? 'ชุดนิสิตปกติชาย' : 'ชุดนิสิตปกติหญิง',
+          photo: makeFormalPlaceholder(fac),
+          checklist: { shirt: true, beltTie: true, bottom: true, shoes: stIdx !== 3, hair: true },
+          status: statuses[stIdx],
+          note: notes[stIdx],
+          createdAt: d.toISOString(),
+          dateStr: d.toISOString().split('T')[0],
+          isSample: true
+        };
+        if (state.useFirestore && db) {
+          promises.push(addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'submissions'), item));
+        } else {
+          item.id = 'loc_sample_' + Date.now() + '_' + i;
+          state.submissions.unshift(item);
+        }
+      }
+      if (state.useFirestore && db) await Promise.all(promises);
+      else saveLocal('submissions', state.submissions);
+      refreshAllViews();
+      showToast('เพิ่มข้อมูลตัวอย่าง 12 รายการเรียบร้อย', 'success');
+    };
+
+    window.confirmClearSampleData = function() {
+      showConfirmModal('ล้างข้อมูลทดสอบ', 'ต้องการลบรายการที่เป็นข้อมูลตัวอย่าง (Sample Data) ทั้งหมดออกจากระบบใช่หรือไม่?', async () => {
+        const samples = state.submissions.filter(s => s.isSample);
+        if (state.useFirestore && db) {
+          for (const s of samples) {
+            try { await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'submissions', s.id)); } catch (e) {}
+          }
+        } else {
+          state.submissions = state.submissions.filter(s => !s.isSample);
+          saveLocal('submissions', state.submissions);
+          refreshAllViews();
+        }
+        showToast(`ล้างข้อมูลทดสอบ ${samples.length} รายการเรียบร้อย`, 'success');
+      });
+    };
+
+    // ==================== UNIFIED QR CODE (ALL FACULTIES) ====================
+    function initDefaultQRUrl() {
+      const cleanUrl = window.location.origin + window.location.pathname;
+      const input = document.getElementById('qrTargetUrlInput');
+      if (input) input.value = state.settings.qrTargetUrl || cleanUrl;
+      generateUnifiedQR();
+    }
+
+    window.generateUnifiedQR = function() {
+      const url = (document.getElementById('qrTargetUrlInput')?.value || '').trim() || (window.location.origin + window.location.pathname);
+      const container = document.getElementById('unifiedQRContainer');
+      if (!container) return;
+      container.innerHTML = '';
+      state.qrInstance = new QRCode(container, {
+        text: url,
+        width: 224,
+        height: 224,
+        colorDark: '#0f2342',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.H
+      });
+      document.getElementById('posterUrlDisplay').textContent = url;
+    };
+
+    window.updateQRPosterText = function() {
+      document.getElementById('posterSubtitleText').textContent = document.getElementById('qrPosterSubtitle').value;
+    };
+
+    window.downloadQRCodePNG = function() {
+      const container = document.getElementById('unifiedQRContainer');
+      const canvas = container.querySelector('canvas');
+      if (!canvas) {
+        showToast('ไม่พบ QR Code กรุณาลองใหม่', 'error');
+        return;
+      }
+      // Export high-res with white padding
+      const out = document.createElement('canvas');
+      out.width = 800; out.height = 800;
+      const ctx = out.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 800, 800);
+      ctx.drawImage(canvas, 60, 60, 680, 680);
+      const link = document.createElement('a');
+      link.download = 'QR-Code-รวมทุกคณะ-ตรวจสอบการแต่งกาย.png';
+      link.href = out.toDataURL('image/png');
+      link.click();
+      showToast('ดาวน์โหลด QR Code ความละเอียดสูงเรียบร้อย', 'success');
+    };
+
+    window.printQRPoster = function() {
+      document.body.classList.add('print-poster');
+      window.print();
+      setTimeout(() => document.body.classList.remove('print-poster'), 500);
+    };
+
+    window.copyQRUrl = function() {
+      const url = document.getElementById('qrTargetUrlInput').value;
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('คัดลอกลิงก์หน้าบ้านเรียบร้อย', 'success');
+    };
+
+    // ==================== MANAGE FACULTIES & REAL PHOTOS ====================
+    window.renderAdminFacultyList = function() {
+      const q = (document.getElementById('facAdminSearch')?.value || '').trim().toLowerCase();
+      const box = document.getElementById('adminFacultyList');
+      const filtered = state.faculties.filter(f => f.name.toLowerCase().includes(q));
+      box.innerHTML = filtered.map(f => {
+        const hasPhoto = f.imgMale || f.imgFemale || f.imgCeremony;
+        return `
+          <div onclick="openFacultyEditor('${f.id}')" class="p-3.5 hover:bg-navy-50 cursor-pointer flex items-center justify-between gap-2 transition ${state.editingFacultyId === f.id ? 'bg-navy-50 border-l-4 border-navy-800' : ''}">
+            <div class="text-sm font-medium text-navy-900 truncate">${escapeHtml(f.name)}</div>
+            <span class="text-[10px] px-2 py-0.5 rounded-full shrink-0 ${hasPhoto ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
+              ${hasPhoto ? 'มีรูปจริงแล้ว' : 'ยังไม่มีรูป'}
+            </span>
+          </div>
+        `;
+      }).join('');
+    };
+
+    window.openFacultyEditor = function(id) {
+      state.editingFacultyId = id;
+      const delBtn = document.getElementById('btnDeleteFaculty');
+      if (!id) {
+        document.getElementById('facEditorTitle').textContent = 'เพิ่มคณะใหม่';
+        document.getElementById('editFacId').value = '';
+        document.getElementById('facultyEditorForm').reset();
+        ['Male', 'Female', 'Ceremony'].forEach(k => {
+          document.getElementById(`prevFac${k}`).classList.add('hidden');
+        });
+        delBtn.classList.add('hidden');
+      } else {
+        const f = state.faculties.find(x => x.id === id);
+        if (!f) return;
+        document.getElementById('facEditorTitle').textContent = `แก้ไข: ${f.name}`;
+        document.getElementById('editFacId').value = f.id;
+        document.getElementById('editFacName').value = f.name || '';
+        document.getElementById('editFacUrl').value = f.officialUrl || '';
+        document.getElementById('editFacImgMale').value = f.imgMale || '';
+        document.getElementById('editFacImgFemale').value = f.imgFemale || '';
+        document.getElementById('editFacImgCeremony').value = f.imgCeremony || '';
+        document.getElementById('editFacShirt').value = f.shirt || '';
+        document.getElementById('editFacButtonPin').value = f.buttonPin || '';
+        document.getElementById('editFacTieBelt').value = f.tieBelt || '';
+        document.getElementById('editFacBottom').value = f.bottom || '';
+        document.getElementById('editFacShoes').value = f.shoes || '';
+        document.getElementById('editFacHair').value = f.hair || '';
+        previewFacUrl('Male'); previewFacUrl('Female'); previewFacUrl('Ceremony');
+        delBtn.classList.remove('hidden');
+      }
+      renderAdminFacultyList();
+    };
+
+    window.previewFacUrl = function(kind) {
+      const val = document.getElementById(`editFacImg${kind}`).value.trim();
+      const img = document.getElementById(`prevFac${kind}`);
+      if (val) {
+        img.src = val;
+        img.classList.remove('hidden');
+      } else {
+        img.classList.add('hidden');
+      }
+    };
+
+    window.uploadFacultyPhoto = function(e, kind) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement('canvas');
+          const scale = Math.min(1, 600 / img.width);
+          c.width = Math.round(img.width * scale);
+          c.height = Math.round(img.height * scale);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          const dataUrl = c.toDataURL('image/jpeg', 0.65);
+          document.getElementById(`editFacImg${kind}`).value = dataUrl;
+          previewFacUrl(kind);
+          showToast('เตรียมรูปภาพเรียบร้อย กด "บันทึกข้อมูลคณะ" เพื่อยืนยัน', 'info');
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.saveFacultyEditor = async function(e) {
+      e.preventDefault();
+      const existingId = document.getElementById('editFacId').value;
+      const id = existingId || 'fac_' + Date.now();
+      const payload = {
+        id,
+        name: document.getElementById('editFacName').value.trim(),
+        officialUrl: document.getElementById('editFacUrl').value.trim(),
+        imgMale: document.getElementById('editFacImgMale').value.trim(),
+        imgFemale: document.getElementById('editFacImgFemale').value.trim(),
+        imgCeremony: document.getElementById('editFacImgCeremony').value.trim(),
+        shirt: document.getElementById('editFacShirt').value.trim(),
+        buttonPin: document.getElementById('editFacButtonPin').value.trim(),
+        tieBelt: document.getElementById('editFacTieBelt').value.trim(),
+        bottom: document.getElementById('editFacBottom').value.trim(),
+        shoes: document.getElementById('editFacShoes').value.trim(),
+        hair: document.getElementById('editFacHair').value.trim()
+      };
+
+      try {
+        if (state.useFirestore && db) {
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'faculties', id), payload);
+        } else {
+          const idx = state.faculties.findIndex(x => x.id === id);
+          if (idx >= 0) state.faculties[idx] = payload;
+          else state.faculties.push(payload);
+          saveLocal('faculties', state.faculties);
+          populateFacultyDropdowns();
+          renderFacultyGuide();
+          renderAdminFacultyList();
+        }
+        showToast('บันทึกข้อมูลคณะและรูปภาพเรียบร้อย', 'success');
+      } catch (err) {
+        showToast('เกิดข้อผิดพลาดในการบันทึกข้อมูลคณะ', 'error');
+      }
+    };
+
+    window.deleteCurrentFaculty = function() {
+      const id = document.getElementById('editFacId').value;
+      if (!id) return;
+      showConfirmModal('ลบข้อมูลคณะ', 'ยืนยันการลบคณะนี้ใช่หรือไม่?', async () => {
+        if (state.useFirestore && db) {
+          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'faculties', id));
+        } else {
+          state.faculties = state.faculties.filter(f => f.id !== id);
+          saveLocal('faculties', state.faculties);
+          populateFacultyDropdowns();
+          renderFacultyGuide();
+        }
+        openFacultyEditor(null);
+        showToast('ลบข้อมูลคณะเรียบร้อย', 'success');
+      });
+    };
+
+    // ==================== SETTINGS & EXPORT ====================
+    function applySettingsToUI() {
+      const setText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+      document.title = state.settings.systemName;
+      setText('navSystemTitle', state.settings.systemName);
+      setText('navInstitution', state.settings.institution);
+      setText('studentTermBadge', state.settings.term);
+      setText('posterInstitution', state.settings.institution);
+      setText('posterTitle', state.settings.systemName);
+      setText('footerText', `${state.settings.systemName} • ${state.settings.institution} (${state.settings.term})`);
+    }
+
+    function populateSettingsForm() {
+      document.getElementById('setSystemName').value = state.settings.systemName;
+      document.getElementById('setInstitution').value = state.settings.institution;
+      document.getElementById('setTerm').value = state.settings.term;
+      document.getElementById('setAdminPin').value = state.settings.adminPin;
+      const remChk = document.getElementById('setDefaultRememberProfile');
+      if (remChk) remChk.checked = state.settings.defaultRememberProfile !== false;
+    }
+
+    window.saveSystemSettings = async function(e) {
+      e.preventDefault();
+      state.settings = {
+        ...state.settings,
+        systemName: document.getElementById('setSystemName').value.trim(),
+        institution: document.getElementById('setInstitution').value.trim(),
+        term: document.getElementById('setTerm').value.trim(),
+        adminPin: document.getElementById('setAdminPin').value.trim(),
+        defaultRememberProfile: document.getElementById('setDefaultRememberProfile')?.checked !== false
+      };
+      if (state.useFirestore && db) {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'global'), state.settings);
+      } else {
+        saveLocal('settings', state.settings);
+      }
+      applySettingsToUI();
+      renderStudentProfileUI();
+      showToast('บันทึกการตั้งค่าระบบเรียบร้อย', 'success');
+    };
+
+    window.exportCSV = function() {
+      const headers = ['หมายเลขอ้างอิง', 'รหัสนิสิต', 'ชื่อ-นามสกุล', 'คณะ', 'สาขา/ชั้นปี', 'ประเภทเครื่องแบบ', 'สถานะ', 'หมายเหตุ', 'วันที่-เวลาส่ง'];
+      const rows = state.submissions.map(s => [
+        s.refId || s.id,
+        s.studentId,
+        s.fullName,
+        s.faculty,
+        s.majorYear || '',
+        s.uniformType,
+        s.status,
+        s.note || '',
+        formatThaiDateTime(s.createdAt)
+      ]);
+      const csv = '\uFEFF' + [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `รายงานการแต่งกาย_${new Date().toISOString().split('T')[0]}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('ส่งออกไฟล์ CSV (รองรับภาษาไทยใน Excel) เรียบร้อย', 'success');
+    };
+
+    window.printSummaryReport = function() {
+      document.getElementById('reportPrintMeta').textContent = `${state.settings.institution} • ${state.settings.term} • พิมพ์เมื่อ ${formatThaiDateTime(new Date().toISOString())}`;
+      document.body.classList.add('print-report');
+      window.print();
+      setTimeout(() => document.body.classList.remove('print-report'), 500);
+    };
+
+    window.exportBackupJSON = function() {
+      const data = { settings: state.settings, faculties: state.faculties, submissions: state.submissions, exportedAt: new Date().toISOString() };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `dress-system-backup-${new Date().toISOString().split('T')[0]}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('สำรองข้อมูล JSON เรียบร้อย', 'success');
+    };
+
+    window.confirmResetAllData = function() {
+      showConfirmModal('รีเซ็ตข้อมูลเริ่มต้น', 'ต้องการรีเซ็ตข้อมูลคณะและการตั้งค่ากลับเป็นค่าเริ่มต้นใช่หรือไม่?', () => {
+        state.faculties = buildDefaultFaculties();
+        state.settings = { ...DEFAULT_SETTINGS };
+        saveLocal('faculties', state.faculties);
+        saveLocal('settings', state.settings);
+        applySettingsToUI();
+        populateFacultyDropdowns();
+        populateSettingsForm();
+        renderFacultyGuide();
+        showToast('รีเซ็ตค่าเริ่มต้นเรียบร้อย', 'success');
+      });
+    };
+
+    // ==================== UTILITIES ====================
+    function renderStatusBadge(status) {
+      if (status === 'ผ่าน (ถูกระเบียบ)') {
+        return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200"><i class="fa-solid fa-circle-check"></i> ${status}</span>`;
+      }
+      if (status === 'ต้องแก้ไข') {
+        return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800 border border-rose-200"><i class="fa-solid fa-triangle-exclamation"></i> ${status}</span>`;
+      }
+      return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-200"><i class="fa-solid fa-clock"></i> ${status || 'รอตรวจสอบ'}</span>`;
+    }
+
+    function formatThaiDateTime(iso) {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      return d.toLocaleString('th-TH', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-emerald-700 text-white border-emerald-500',
+        error: 'bg-rose-700 text-white border-rose-500',
+        info: 'bg-navy-900 text-white border-gold-500'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border-l-4 text-xs sm:text-sm font-medium fade-in ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    function showConfirmModal(title, message, onConfirm) {
+      const modal = document.getElementById('confirmModal');
+      document.getElementById('confirmModalTitle').textContent = title;
+      document.getElementById('confirmModalMessage').textContent = message;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      const okBtn = document.getElementById('confirmOkBtn');
+      const cancelBtn = document.getElementById('confirmCancelBtn');
+      const close = () => { modal.classList.add('hidden'); modal.classList.remove('flex'); };
+      okBtn.onclick = () => { close(); onConfirm(); };
+      cancelBtn.onclick = close;
+    }
+
+    // Boot
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
